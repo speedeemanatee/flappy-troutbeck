@@ -1,0 +1,5488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Flappy Troutbeck</title>
+  <style>
+    :root {
+      --ink: #463125;
+      --cream: #fffaf0;
+      --cream-warm: #ffefd6;
+      --pink: #f46d9a;
+      --pink-dark: #d24b78;
+      --gold: #ffca45;
+      --gold-dark: #c98c12;
+      --sky-top: #55c4f7;
+      --shadow: rgba(58, 36, 24, 0.24);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--sky-top);
+      font-family: "Trebuchet MS", "Rounded Mplus 1c", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--ink);
+      touch-action: manipulation;
+    }
+
+    #game-wrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--sky-top);
+    }
+
+    canvas#game {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    /* HUD */
+    #hud {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    #score-display {
+      position: absolute;
+      top: max(16px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%) scale(1);
+      font-size: clamp(2.5rem, 6.8vw, 3.8rem);
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      color: #ffffff;
+      -webkit-text-stroke: 3px var(--ink);
+      text-shadow: 0 5px 0 rgba(70, 49, 37, 0.85), 0 8px 18px rgba(32, 62, 92, 0.28);
+      line-height: 1;
+      opacity: 0;
+      transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+    }
+
+    #score-display.visible { opacity: 1; }
+    #score-display.pop { transform: translateX(-50%) scale(1.24); }
+
+    #active-dog-pill {
+      position: absolute;
+      top: max(16px, env(safe-area-inset-top));
+      left: max(14px, env(safe-area-inset-left));
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 2.5px solid var(--ink);
+      background: rgba(255, 250, 240, 0.92);
+      box-shadow: 0 3px 0 rgba(70, 49, 37, 0.8);
+      font-size: 0.82rem;
+      font-weight: 900;
+      color: var(--ink);
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+
+    #active-dog-pill.visible { opacity: 1; }
+    #active-dog-pill.legacy {
+      background: linear-gradient(135deg, #fffdf2 0%, #ffefc2 100%);
+      border-color: #9e6b11;
+      box-shadow: 0 3px 0 #9e6b11;
+    }
+
+    .pill-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1.8px solid var(--ink);
+      flex-shrink: 0;
+    }
+
+    #mute-btn {
+      position: absolute;
+      top: max(14px, env(safe-area-inset-top));
+      right: max(14px, env(safe-area-inset-right));
+      width: 46px;
+      height: 46px;
+      border-radius: 999px;
+      border: 3px solid var(--ink);
+      background: rgba(255, 250, 240, 0.92);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      pointer-events: auto;
+      box-shadow: 0 4px 0 var(--ink), 0 6px 14px var(--shadow);
+      transition: transform 100ms ease, box-shadow 100ms ease, background 150ms ease;
+    }
+
+    #mute-btn:hover { background: #fff; }
+    #mute-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 var(--ink);
+    }
+    #mute-btn svg { width: 22px; height: 22px; display: block; }
+    #mute-btn.muted { background: #f2e4da; color: #8f7264; }
+
+    #milestone-toast {
+      position: absolute;
+      top: max(82px, calc(env(safe-area-inset-top) + 64px));
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px) scale(0.9);
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: var(--gold);
+      border: 2.5px solid var(--ink);
+      color: var(--ink);
+      font-weight: 900;
+      font-size: 0.95rem;
+      box-shadow: 0 3px 0 var(--ink);
+      opacity: 0;
+      transition: opacity 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      white-space: nowrap;
+    }
+    #milestone-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    /* Overlays */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      z-index: 20;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 220ms ease, visibility 220ms ease;
+    }
+    .overlay.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    /* Start / Character Select Screen */
+    #start-overlay {
+      justify-content: space-between;
+      padding-top: max(16px, env(safe-area-inset-top));
+      padding-bottom: max(16px, env(safe-area-inset-bottom));
+      overflow-y: auto;
+      gap: 10px;
+    }
+
+    .title-block {
+      text-align: center;
+      animation: floatTitle 3s ease-in-out infinite;
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+
+    @keyframes floatTitle {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+
+    .title-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 13px;
+      margin-bottom: 6px;
+      border-radius: 999px;
+      background: var(--cream);
+      border: 2.5px solid var(--ink);
+      box-shadow: 0 3px 0 var(--ink);
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #2f7d6e;
+    }
+
+    .game-title {
+      margin: 0;
+      font-size: clamp(2.15rem, 7.6vw, 3.7rem);
+      font-weight: 900;
+      line-height: 0.96;
+      color: #ffffff;
+      -webkit-text-stroke: 3px var(--ink);
+      text-shadow: 0 5px 0 var(--ink), 0 10px 20px rgba(32, 62, 92, 0.28);
+      letter-spacing: 0.01em;
+    }
+    .game-title span { color: #ffe285; }
+
+    /* Roster Panel */
+    .roster-panel {
+      pointer-events: auto;
+      width: min(680px, 95vw);
+      background: rgba(255, 250, 240, 0.88);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      border: 3.5px solid var(--ink);
+      border-radius: 24px;
+      padding: 12px 14px 14px;
+      box-shadow: 0 8px 0 rgba(70, 49, 37, 0.9), 0 16px 32px rgba(26, 48, 70, 0.25);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      flex-shrink: 0;
+    }
+
+    .roster-group {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .roster-group-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+    }
+
+    .group-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink);
+    }
+
+    .group-title.legacy { color: #8f5d08; }
+
+    .group-note {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #7c6050;
+    }
+    .group-note.legacy { color: #9e6b11; }
+
+    .dog-grid {
+      display: grid;
+      gap: 9px;
+    }
+    .dog-grid.active-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .dog-grid.legacy-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dog-card {
+      position: relative;
+      appearance: none;
+      font-family: inherit;
+      color: var(--ink);
+      background: #ffffff;
+      border: 3px solid #d7c7b8;
+      border-radius: 18px;
+      padding: 7px 6px 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      box-shadow: 0 4px 0 rgba(70, 49, 37, 0.14);
+      transition: transform 110ms ease, border-color 120ms ease, box-shadow 110ms ease, background 140ms ease;
+    }
+
+    .dog-card:hover {
+      transform: translateY(-2px);
+      border-color: #a98972;
+    }
+
+    .dog-card:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(70, 49, 37, 0.2);
+    }
+
+    .dog-card.selected {
+      background: #fff9e8;
+      border-color: var(--ink);
+      box-shadow: 0 5px 0 var(--ink), 0 0 0 3px rgba(244, 109, 154, 0.35);
+      transform: translateY(-2px);
+    }
+
+    .dog-card.legacy-card {
+      background: linear-gradient(180deg, #fffdf4 0%, #fff4cf 100%);
+      border-color: #e6c46a;
+    }
+
+    .dog-card.legacy-card:hover { border-color: #c99220; }
+
+    .dog-card.legacy-card.selected {
+      background: linear-gradient(180deg, #fffdf6 0%, #ffeaab 100%);
+      border-color: #8f5d08;
+      box-shadow: 0 5px 0 #8f5d08, 0 0 0 3px rgba(255, 202, 69, 0.55);
+    }
+
+    .legacy-ribbon {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #ffe285 0%, #f5b935 100%);
+      border: 1.8px solid #8f5d08;
+      color: #5c3a04;
+      font-size: 0.58rem;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      line-height: 1.1;
+    }
+
+    .preview-canvas {
+      width: 96px;
+      height: 70px;
+      max-width: 100%;
+      display: block;
+    }
+
+    .dog-name {
+      font-size: 0.96rem;
+      font-weight: 900;
+      line-height: 1.1;
+      color: var(--ink);
+    }
+
+    .dog-sub {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #7d6354;
+      line-height: 1.15;
+    }
+
+    .dog-best {
+      margin-top: 2px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(70, 49, 37, 0.08);
+      font-size: 0.66rem;
+      font-weight: 800;
+      color: #5e4435;
+    }
+
+    .legacy-card .dog-best {
+      background: rgba(158, 107, 17, 0.14);
+      color: #784e06;
+    }
+
+    .start-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      pointer-events: auto;
+      flex-shrink: 0;
+    }
+
+    .actions-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn-primary {
+      appearance: none;
+      border: 3.5px solid var(--ink);
+      border-radius: 999px;
+      padding: 12px 30px;
+      font-family: inherit;
+      font-size: clamp(1rem, 3.4vw, 1.22rem);
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #fff;
+      background: linear-gradient(180deg, #ff85ae 0%, var(--pink) 60%, var(--pink-dark) 100%);
+      box-shadow: 0 5px 0 var(--ink), 0 9px 18px var(--shadow);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      transition: transform 90ms ease, box-shadow 90ms ease, filter 120ms ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.04);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 0 var(--ink), 0 11px 20px var(--shadow);
+    }
+
+    .btn-primary:active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 var(--ink), 0 4px 10px var(--shadow);
+    }
+
+    .btn-secondary {
+      appearance: none;
+      border: 3px solid var(--ink);
+      border-radius: 999px;
+      padding: 11px 20px;
+      font-family: inherit;
+      font-size: 0.96rem;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--ink);
+      background: linear-gradient(180deg, #fffdf8 0%, #f5e6d2 100%);
+      box-shadow: 0 4px 0 var(--ink);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: transform 90ms ease, box-shadow 90ms ease, background 120ms ease;
+    }
+
+    .btn-secondary:hover {
+      background: #ffffff;
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 var(--ink);
+    }
+
+    .best-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 13px;
+      border-radius: 999px;
+      background: rgba(255, 250, 240, 0.92);
+      border: 2.5px solid var(--ink);
+      box-shadow: 0 3px 0 rgba(70, 49, 37, 0.8);
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .control-hint {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.78);
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 2px solid rgba(70, 49, 37, 0.2);
+    }
+
+    /* Game Over Card */
+    #gameover-overlay {
+      background: rgba(34, 62, 86, 0.28);
+      backdrop-filter: blur(2.5px);
+      -webkit-backdrop-filter: blur(2.5px);
+    }
+
+    .card {
+      pointer-events: auto;
+      width: min(370px, 92vw);
+      background: linear-gradient(180deg, var(--cream) 0%, var(--cream-warm) 100%);
+      border: 4px solid var(--ink);
+      border-radius: 28px;
+      padding: 20px 20px 18px;
+      box-shadow: 0 10px 0 var(--ink), 0 20px 36px rgba(30, 20, 14, 0.35);
+      text-align: center;
+      transform: scale(0.9) translateY(14px);
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #gameover-overlay.active .card { transform: scale(1) translateY(0); }
+
+    .gameover-heading {
+      margin: 0 0 6px;
+      font-size: clamp(1.75rem, 5.5vw, 2.2rem);
+      font-weight: 900;
+      color: #fff;
+      -webkit-text-stroke: 2.5px var(--ink);
+      text-shadow: 0 4px 0 var(--ink);
+      letter-spacing: 0.02em;
+    }
+
+    .gameover-dog-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 12px;
+      padding: 3px 11px;
+      border-radius: 999px;
+      border: 2px solid var(--ink);
+      background: #fff;
+      font-size: 0.8rem;
+      font-weight: 800;
+    }
+    .gameover-dog-line.legacy {
+      background: linear-gradient(180deg, #fffdf2 0%, #ffeaad 100%);
+      border-color: #8f5d08;
+      color: #6b4506;
+    }
+
+    .scoreboard {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 14px;
+      align-items: center;
+      background: #fff;
+      border: 3px solid var(--ink);
+      border-radius: 18px;
+      padding: 12px 15px;
+      margin-bottom: 14px;
+      box-shadow: inset 0 -4px 0 rgba(70, 49, 37, 0.08);
+    }
+
+    .medal-slot {
+      width: 66px;
+      height: 66px;
+      border-radius: 50%;
+      background: #f4ebe1;
+      border: 3px solid var(--ink);
+      display: grid;
+      place-items: center;
+      box-shadow: inset 0 4px 0 rgba(70, 49, 37, 0.12);
+    }
+
+    .medal-label {
+      font-size: 0.62rem;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #8b7162;
+      margin-top: 2px;
+    }
+
+    .stats-col {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      text-align: right;
+    }
+
+    .stat-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .stat-name {
+      font-size: 0.74rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #8a6d5c;
+    }
+
+    .stat-value {
+      font-size: 1.48rem;
+      font-weight: 900;
+      line-height: 1;
+      color: var(--ink);
+    }
+
+    .new-best-badge {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: var(--pink);
+      color: #fff;
+      border: 1.8px solid var(--ink);
+      font-size: 0.6rem;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      vertical-align: middle;
+    }
+    .new-best-badge.hidden { display: none; }
+
+    .gameover-btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .gameover-sub {
+      margin: 9px 0 0;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #7c6050;
+    }
+
+    @media (max-width: 520px) {
+      .roster-panel { padding: 10px 10px 12px; gap: 9px; }
+      .dog-grid.active-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .preview-canvas { width: 82px; height: 58px; }
+      .dog-name { font-size: 0.86rem; }
+      .dog-sub { font-size: 0.62rem; }
+      .gameover-btns { grid-template-columns: 1fr; }
+    }
+
+    @media (max-height: 620px) {
+      .title-eyebrow { display: none; }
+      .preview-canvas { height: 50px; width: 76px; }
+      .dog-sub { display: none; }
+      .btn-primary { padding: 10px 24px; }
+    }
+    /* Level Pill & Progress Bar in HUD */
+    #level-pill {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      margin-top: 38px;
+      display: inline-flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 5px 10px 6px;
+      border-radius: 13px;
+      background: rgba(255, 250, 240, 0.9);
+      border: 2.5px solid var(--ink);
+      color: var(--ink);
+      box-shadow: 0 3px 0 rgba(70, 49, 37, 0.16);
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      min-width: 96px;
+    }
+    #level-pill.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .level-pill-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.72rem;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      line-height: 1;
+    }
+    .level-pill-count {
+      font-size: 0.65rem;
+      font-weight: 800;
+      color: #7d6250;
+    }
+    .level-progress-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(70, 49, 37, 0.14);
+      overflow: hidden;
+    }
+    #level-progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #49b89e, #f4c14e);
+      transition: width 0.22s ease;
+    }
+
+    /* Non-blocking Level Up Banner */
+    #level-banner {
+      position: absolute;
+      top: 104px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px) scale(0.88);
+      padding: 7px 18px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #fff4be, #ffdf6d);
+      border: 3px solid var(--ink);
+      color: var(--ink);
+      box-shadow: 0 4px 0 rgba(70, 49, 37, 0.24);
+      font-size: 0.92rem;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.28s cubic-bezier(0.2, 1.35, 0.4, 1);
+      z-index: 6;
+    }
+    #level-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    /* Start Screen Compact Level Selector */
+    .level-picker {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255, 250, 240, 0.88);
+      border: 2.5px solid var(--ink);
+      border-radius: 16px;
+      padding: 6px 10px 7px;
+      box-shadow: 0 3px 0 rgba(70, 49, 37, 0.16);
+    }
+    .level-picker-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1;
+    }
+    .level-unlocked-tag {
+      font-size: 0.64rem;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #ffe9a8;
+      border: 1.5px solid #c9921d;
+      color: #6b4506;
+    }
+    .level-pills-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .lvl-btn {
+      pointer-events: auto;
+      appearance: none;
+      border: 2px solid var(--ink);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 4px 9px;
+      font-family: inherit;
+      font-size: 0.72rem;
+      font-weight: 900;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      transition: transform 0.1s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+    .lvl-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      background: #fff6dc;
+    }
+    .lvl-btn.selected {
+      background: #ffdf73;
+      box-shadow: 0 2px 0 var(--ink);
+    }
+    .lvl-btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+      background: #e9e0d6;
+    }
+
+    @media (max-width: 520px) {
+      #level-pill { margin-top: 34px; min-width: 84px; padding: 4px 8px 5px; }
+      #level-banner { top: 96px; font-size: 0.82rem; padding: 6px 14px; }
+      .lvl-btn { padding: 3px 7px; font-size: 0.68rem; }
+    }
+
+  </style>
+</head>
+<body>
+  <div id="game-wrap">
+    <canvas id="game" aria-label="Flappy Troutbeck game canvas"></canvas>
+
+    <div id="hud">
+      <div id="active-dog-pill">
+        <span class="pill-dot" id="active-dog-dot"></span>
+        <span id="active-dog-label">Maya</span>
+      </div>
+      <div id="level-pill" aria-live="polite">
+        <div class="level-pill-top">
+          <span id="hud-level-label">LVL 1</span>
+          <span class="level-pill-count" id="hud-level-count">0/8</span>
+        </div>
+        <div class="level-progress-track">
+          <div id="level-progress-fill"></div>
+        </div>
+      </div>
+      <div id="score-display" aria-live="polite">0</div>
+      <div id="level-banner" aria-live="polite">Level 2 • Midday Meadow</div>
+      <div id="milestone-toast">Woof!</div>
+      <button id="mute-btn" type="button" aria-label="Mute sound" title="Toggle sound">
+        <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
+          <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+          <path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6" />
+        </svg>
+        <svg id="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
+          <line x1="22" y1="9" x2="16" y2="15" />
+          <line x1="16" y1="9" x2="22" y2="15" />
+        </svg>
+      </button>
+    </div>
+
+    <div id="start-overlay" class="overlay active">
+      <div class="title-block">
+        <div class="title-eyebrow">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="7" cy="9" r="2.4" />
+            <circle cx="12" cy="6.2" r="2.4" />
+            <circle cx="17" cy="9" r="2.4" />
+            <path d="M12 11.2c-3.5 0-6.2 2.7-6.2 5.4 0 2 1.5 3.4 3.3 3.4 1.1 0 2-.4 2.9-.4s1.8.4 2.9.4c1.8 0 3.3-1.4 3.3-3.4 0-2.7-2.7-5.4-6.2-5.4z" />
+          </svg>
+          Troutbeck Arcade
+        </div>
+        <h1 class="game-title">Flappy <span>Troutbeck</span></h1>
+      </div>
+
+      <div class="roster-panel" aria-label="Choose your dog">
+        <div class="roster-group">
+          <div class="roster-group-header">
+            <span class="group-title">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="7" cy="9" r="2.2" />
+                <circle cx="12" cy="6.4" r="2.2" />
+                <circle cx="17" cy="9" r="2.2" />
+                <path d="M12 11.4c-3.3 0-5.9 2.5-5.9 5.1 0 1.9 1.4 3.2 3.1 3.2 1 0 1.9-.4 2.8-.4s1.8.4 2.8.4c1.7 0 3.1-1.3 3.1-3.2 0-2.6-2.6-5.1-5.9-5.1z" />
+              </svg>
+              Troutbeck Pets
+            </span>
+            <span class="group-note">Active pack</span>
+          </div>
+          <div class="dog-grid active-grid" id="active-dog-grid"></div>
+        </div>
+
+        <div class="roster-group">
+          <div class="roster-group-header">
+            <span class="group-title legacy">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2l2.6 5.6L21 8.4l-4.6 4.4 1.2 6.2L12 16l-5.6 3 1.2-6.2L3 8.4l6.4-.8L12 2z" />
+              </svg>
+              Horst Legacy Dogs
+            </span>
+            <span class="group-note legacy">Forever in our hearts</span>
+          </div>
+          <div class="dog-grid legacy-grid" id="legacy-dog-grid"></div>
+        </div>
+      </div>
+
+      <div class="start-actions">
+        <div class="actions-row">
+          <button id="play-btn" class="btn-primary" type="button">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="6 4 20 12 6 20 6 4" />
+            </svg>
+            <span id="play-btn-label">Play as Maya</span>
+          </button>
+          <div id="overall-best-pill" class="best-pill">
+            <span>All-Time Best:</span>
+            <strong id="overall-best-val">0</strong>
+          </div>
+        </div>
+        <div class="level-picker" aria-label="Choose starting level">
+          <div class="level-picker-head">
+            <span id="selected-level-name">Lv 1 • Morning Creek</span>
+            <span class="level-unlocked-tag" id="unlocked-level-badge">Unlocked: Lv 1</span>
+          </div>
+          <div class="level-pills-row" id="level-pills-row"></div>
+        </div>
+        <div class="control-hint">Tap / Click / Space / ↑ to flap</div>
+      </div>
+    </div>
+
+    <div id="gameover-overlay" class="overlay">
+      <div class="card" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+        <h2 id="gameover-title" class="gameover-heading">Good Try!</h2>
+        <div id="gameover-dog-line" class="gameover-dog-line">
+          <span class="pill-dot" id="gameover-dog-dot"></span>
+          <span id="gameover-dog-name">Maya</span>
+        </div>
+
+        <div class="scoreboard">
+          <div>
+            <div class="medal-slot" id="medal-slot" aria-label="Medal"></div>
+            <div class="medal-label" id="medal-label">Keep going!</div>
+          </div>
+          <div class="stats-col">
+            <div class="stat-row">
+              <span class="stat-name">Score</span>
+              <span class="stat-value" id="final-score">0</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-name">Level Reached</span>
+              <span class="stat-value" id="final-level">Lv 1</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-name">
+                <span id="dog-best-label">Maya</span> Best<span id="new-dog-best-badge" class="new-best-badge hidden">New!</span>
+              </span>
+              <span class="stat-value" id="final-dog-best">0</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-name">
+                Overall<span id="new-overall-badge" class="new-best-badge hidden">New!</span>
+              </span>
+              <span class="stat-value" id="final-overall-best">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="gameover-btns">
+          <button id="retry-btn" class="btn-primary" type="button" style="justify-content:center; padding:11px 16px; font-size:0.95rem;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <polyline points="3 3 3 8 8 8" />
+            </svg>
+            Play Again
+          </button>
+          <button id="switch-dog-btn" class="btn-secondary" type="button" style="justify-content:center; padding:11px 14px; font-size:0.9rem;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="16 3 21 3 21 8" />
+              <line x1="4" y1="20" x2="21" y2="3" />
+              <polyline points="21 16 21 21 16 21" />
+              <line x1="15" y1="15" x2="21" y2="21" />
+              <line x1="4" y1="4" x2="9" y2="9" />
+            </svg>
+            Switch Character
+          </button>
+        </div>
+        <p class="gameover-sub">Tap Space for instant replay</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      // ---------- Safe Storage ----------
+      const KEY_OVERALL_BEST = "troutbeck_pets_overall_best_v1";
+      const KEY_LEGACY_MINNIE_BEST = "flappy_minnie_best_v1";
+      const KEY_DOG_BESTS = "troutbeck_pets_dog_bests_v1";
+      const KEY_SELECTED_DOG = "troutbeck_pets_selected_dog_v1";
+      const KEY_MUTE = "flappy_minnie_muted_v1";
+      const KEY_HIGHEST_LEVEL = "troutbeck_highest_level_v1";
+      const KEY_START_LEVEL = "troutbeck_start_level_v1";
+
+      function readStorage(key, fallback) {
+        try {
+          const val = localStorage.getItem(key);
+          return val === null ? fallback : val;
+        } catch {
+          return fallback;
+        }
+      }
+
+      function writeStorage(key, value) {
+        try {
+          localStorage.setItem(key, String(value));
+        } catch {
+          // Ignore storage failures
+        }
+      }
+
+      // ---------- Dog Roster ----------
+      const DOGS = [
+        {
+          id: "maya",
+          name: "Maya",
+          group: "active",
+          subtitle: "Black curly doodle",
+          accent: "#2eb8ac",
+          legacy: false,
+          scale: 1.24,
+          hitboxRadius: 17,
+          voice: { f1: 490, f2: 830, f3: 560, o2: 2.0, q: 1.4, vol: 0.11, flapF1: 315, flapF2: 530 },
+          cheer: "Go Maya!"
+        },
+        {
+          id: "rosie",
+          name: "Rosie",
+          group: "active",
+          subtitle: "Pointy-eared brown pup",
+          accent: "#d97b38",
+          legacy: false,
+          scale: 1.26,
+          hitboxRadius: 17.5,
+          voice: { f1: 410, f2: 710, f3: 470, o2: 1.9, q: 1.2, vol: 0.115, flapF1: 295, flapF2: 495 },
+          cheer: "Run Rosie!"
+        },
+        {
+          id: "winston",
+          name: "Winston",
+          group: "active",
+          subtitle: "Big spotted poodle",
+          accent: "#3d7bd9",
+          legacy: false,
+          scale: 1.38,
+          hitboxRadius: 18.5,
+          voice: { f1: 245, f2: 420, f3: 270, o2: 1.8, q: 1.1, vol: 0.125, flapF1: 225, flapF2: 375 },
+          cheer: "Woof Winston!"
+        },
+        {
+          id: "trout",
+          name: "Trout",
+          group: "active",
+          subtitle: "Rainbow creek swimmer",
+          accent: "#3ca8a4",
+          legacy: false,
+          isFish: true,
+          scale: 1.24,
+          hitboxRadius: 16.0,
+          voice: { f1: 280, f2: 640, f3: 520, o2: 1.5, q: 1.8, vol: 0.12, flapF1: 260, flapF2: 590 },
+          cheer: "Splash!"
+        },
+        {
+          id: "tucker",
+          name: "Tucker",
+          group: "legacy",
+          subtitle: "Sweet cream wavy pup",
+          accent: "#e5a928",
+          legacy: true,
+          scale: 1.20,
+          hitboxRadius: 16.5,
+          voice: { f1: 460, f2: 740, f3: 515, o2: 2.0, q: 1.5, vol: 0.105, flapF1: 325, flapF2: 550 },
+          cheer: "Sweet Tucker!"
+        },
+        {
+          id: "minnie",
+          name: "Minnie",
+          group: "legacy",
+          subtitle: "White toy poodle",
+          accent: "#f46d9a",
+          legacy: true,
+          scale: 1.16,
+          hitboxRadius: 16.2,
+          voice: { f1: 580, f2: 980, f3: 640, o2: 2.0, q: 1.4, vol: 0.11, flapF1: 350, flapF2: 605 },
+          cheer: "Go Minnie!"
+        }
+      ];
+
+      function getDogById(id) {
+        return DOGS.find((d) => d.id === id) || DOGS[0];
+      }
+
+      // ---------- 5 Progressive Troutbeck Levels ----------
+      const OBSTACLES_PER_LEVEL = 8;
+      const LEVELS = [
+        {
+          num: 1,
+          name: "Morning Creek",
+          speedMult: 0.94,
+          gapScale: 1.09,
+          clearGapScale: 1.08,
+          skyTop: [92, 192, 244],
+          skyMid: [164, 224, 248],
+          skyLow: [226, 244, 240],
+          skyHor: [248, 250, 226],
+          hillFar: [145, 198, 200],
+          hillMid: [116, 174, 146],
+          hillNear1: [114, 182, 82],
+          hillNear2: [134, 202, 98],
+          cloudCol: [255, 255, 255],
+          cloudAlpha: 0.85,
+          sunCol: [255, 246, 176],
+          sunGlow: [255, 232, 140],
+          sunAlpha: 1.0,
+          sunYFrac: 0.16,
+          moonAlpha: 0.0,
+          starAlpha: 0.0,
+          windowGlow: 0.0,
+          fireflyAlpha: 0.0,
+          leafBoost: 0.0,
+          creekTop: [78, 134, 136],
+          creekBot: [58, 102, 104]
+        },
+        {
+          num: 2,
+          name: "Midday Meadow",
+          speedMult: 1.04,
+          gapScale: 1.0,
+          clearGapScale: 1.0,
+          skyTop: [62, 172, 240],
+          skyMid: [138, 214, 250],
+          skyLow: [212, 238, 244],
+          skyHor: [236, 247, 230],
+          hillFar: [128, 184, 189],
+          hillMid: [104, 158, 132],
+          hillNear1: [106, 172, 76],
+          hillNear2: [128, 192, 94],
+          cloudCol: [255, 255, 255],
+          cloudAlpha: 0.9,
+          sunCol: [255, 248, 188],
+          sunGlow: [255, 240, 155],
+          sunAlpha: 1.0,
+          sunYFrac: 0.11,
+          moonAlpha: 0.0,
+          starAlpha: 0.0,
+          windowGlow: 0.0,
+          fireflyAlpha: 0.0,
+          leafBoost: 0.15,
+          creekTop: [72, 122, 122],
+          creekBot: [54, 92, 94]
+        },
+        {
+          num: 3,
+          name: "Golden Autumn",
+          speedMult: 1.14,
+          gapScale: 0.93,
+          clearGapScale: 0.93,
+          skyTop: [104, 148, 206],
+          skyMid: [222, 176, 128],
+          skyLow: [248, 212, 154],
+          skyHor: [252, 224, 172],
+          hillFar: [148, 158, 168],
+          hillMid: [138, 128, 96],
+          hillNear1: [142, 148, 66],
+          hillNear2: [168, 166, 78],
+          cloudCol: [255, 234, 202],
+          cloudAlpha: 0.85,
+          sunCol: [255, 222, 124],
+          sunGlow: [255, 180, 92],
+          sunAlpha: 1.0,
+          sunYFrac: 0.25,
+          moonAlpha: 0.0,
+          starAlpha: 0.0,
+          windowGlow: 0.25,
+          fireflyAlpha: 0.0,
+          leafBoost: 1.0,
+          creekTop: [96, 118, 110],
+          creekBot: [64, 82, 78]
+        },
+        {
+          num: 4,
+          name: "Blue Ridge Dusk",
+          speedMult: 1.24,
+          gapScale: 0.87,
+          clearGapScale: 0.87,
+          skyTop: [54, 62, 122],
+          skyMid: [136, 98, 148],
+          skyLow: [228, 138, 124],
+          skyHor: [246, 178, 126],
+          hillFar: [76, 86, 124],
+          hillMid: [66, 82, 102],
+          hillNear1: [66, 104, 68],
+          hillNear2: [82, 122, 76],
+          cloudCol: [246, 188, 176],
+          cloudAlpha: 0.72,
+          sunCol: [255, 186, 122],
+          sunGlow: [248, 122, 112],
+          sunAlpha: 0.72,
+          sunYFrac: 0.56,
+          moonAlpha: 0.45,
+          starAlpha: 0.45,
+          windowGlow: 0.85,
+          fireflyAlpha: 0.35,
+          leafBoost: 0.35,
+          creekTop: [62, 92, 112],
+          creekBot: [42, 62, 82]
+        },
+        {
+          num: 5,
+          name: "Starlight Troutbeck",
+          speedMult: 1.33,
+          gapScale: 0.82,
+          clearGapScale: 0.83,
+          skyTop: [14, 24, 52],
+          skyMid: [26, 46, 86],
+          skyLow: [44, 72, 114],
+          skyHor: [68, 98, 132],
+          hillFar: [32, 48, 74],
+          hillMid: [28, 48, 62],
+          hillNear1: [34, 66, 52],
+          hillNear2: [44, 82, 62],
+          cloudCol: [148, 172, 204],
+          cloudAlpha: 0.32,
+          sunCol: [255, 242, 190],
+          sunGlow: [180, 210, 255],
+          sunAlpha: 0.0,
+          sunYFrac: 0.75,
+          moonAlpha: 1.0,
+          starAlpha: 1.0,
+          windowGlow: 1.0,
+          fireflyAlpha: 1.0,
+          leafBoost: 0.1,
+          creekTop: [36, 72, 94],
+          creekBot: [22, 48, 68]
+        }
+      ];
+
+      function getLevelConfig(lvlNum) {
+        const idx = Math.max(0, Math.min(LEVELS.length - 1, lvlNum - 1));
+        return LEVELS[idx];
+      }
+
+      function lerpVal(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function lerpRgb(c1, c2, t) {
+        return [
+          c1[0] + (c2[0] - c1[0]) * t,
+          c1[1] + (c2[1] - c1[1]) * t,
+          c1[2] + (c2[2] - c1[2]) * t
+        ];
+      }
+
+      function rgbStr(c, a) {
+        const r = Math.round(c[0]);
+        const g = Math.round(c[1]);
+        const b = Math.round(c[2]);
+        return a === undefined ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${a.toFixed(3)})`;
+      }
+
+      function cloneAtmo(lv) {
+        return {
+          skyTop: lv.skyTop.slice(),
+          skyMid: lv.skyMid.slice(),
+          skyLow: lv.skyLow.slice(),
+          skyHor: lv.skyHor.slice(),
+          hillFar: lv.hillFar.slice(),
+          hillMid: lv.hillMid.slice(),
+          hillNear1: lv.hillNear1.slice(),
+          hillNear2: lv.hillNear2.slice(),
+          cloudCol: lv.cloudCol.slice(),
+          cloudAlpha: lv.cloudAlpha,
+          sunCol: lv.sunCol.slice(),
+          sunGlow: lv.sunGlow.slice(),
+          sunAlpha: lv.sunAlpha,
+          sunYFrac: lv.sunYFrac,
+          moonAlpha: lv.moonAlpha,
+          starAlpha: lv.starAlpha,
+          windowGlow: lv.windowGlow,
+          fireflyAlpha: lv.fireflyAlpha,
+          leafBoost: lv.leafBoost,
+          creekTop: lv.creekTop.slice(),
+          creekBot: lv.creekBot.slice()
+        };
+      }
+
+      // Migrate prior Flappy Minnie high score if present
+      const savedDogBestsRaw = readStorage(KEY_DOG_BESTS, "{}");
+      let dogBests = {};
+      try {
+        dogBests = JSON.parse(savedDogBestsRaw) || {};
+      } catch {
+        dogBests = {};
+      }
+      const oldMinnieBest = parseInt(readStorage(KEY_LEGACY_MINNIE_BEST, "0"), 10) || 0;
+      if (oldMinnieBest > (dogBests.minnie || 0)) {
+        dogBests.minnie = oldMinnieBest;
+        writeStorage(KEY_DOG_BESTS, JSON.stringify(dogBests));
+      }
+      let overallBest = Math.max(
+        parseInt(readStorage(KEY_OVERALL_BEST, "0"), 10) || 0,
+        oldMinnieBest,
+        ...Object.values(dogBests).map((v) => parseInt(v, 10) || 0)
+      );
+
+      let selectedDogId = readStorage(KEY_SELECTED_DOG, "maya");
+      if (!DOGS.some((d) => d.id === selectedDogId)) {
+        selectedDogId = "maya";
+      }
+
+      let highestUnlockedLevel = Math.max(1, Math.min(5, parseInt(readStorage(KEY_HIGHEST_LEVEL, "1"), 10) || 1));
+      let selectedStartLevel = Math.max(1, Math.min(highestUnlockedLevel, parseInt(readStorage(KEY_START_LEVEL, "1"), 10) || 1));
+      let currentLevel = selectedStartLevel;
+      let obstaclesInLevel = 0;
+      let levelBannerTimer = null;
+      let atmo = cloneAtmo(getLevelConfig(selectedStartLevel));
+
+      // ---------- Web Audio Synthesizer ----------
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = readStorage(KEY_MUTE, "0") === "1";
+          this.noiseBuffer = null;
+        }
+
+        ensureContext() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            this.ctx = new AudioCtx();
+            this.noiseBuffer = this.createNoiseBuffer(0.25);
+          }
+          if (this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        }
+
+        createNoiseBuffer(seconds) {
+          const sr = this.ctx.sampleRate;
+          const len = Math.floor(sr * seconds);
+          const buf = this.ctx.createBuffer(1, len, sr);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+          return buf;
+        }
+
+        toggleMute() {
+          this.muted = !this.muted;
+          writeStorage(KEY_MUTE, this.muted ? "1" : "0");
+          return this.muted;
+        }
+
+        playFlap(dog) {
+          if (this.muted) return;
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const curDog = dog || getDogById(selectedDogId);
+          const v = curDog.voice;
+
+          if (curDog.isFish) {
+            // Playful water bloop / tiny fin splash
+            const bloop = ctx.createOscillator();
+            const bGain = ctx.createGain();
+            bloop.type = "sine";
+            bloop.frequency.setValueAtTime(240 + Math.random() * 40, now);
+            bloop.frequency.exponentialRampToValueAtTime(620 + Math.random() * 70, now + 0.068);
+            bloop.frequency.exponentialRampToValueAtTime(480, now + 0.095);
+            bGain.gain.setValueAtTime(0.001, now);
+            bGain.gain.linearRampToValueAtTime(0.11, now + 0.012);
+            bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.105);
+            bloop.connect(bGain).connect(ctx.destination);
+            bloop.start(now);
+            bloop.stop(now + 0.11);
+
+            if (this.noiseBuffer) {
+              const src = ctx.createBufferSource();
+              src.buffer = this.noiseBuffer;
+              const filter = ctx.createBiquadFilter();
+              filter.type = "bandpass";
+              filter.frequency.setValueAtTime(1150, now);
+              filter.frequency.exponentialRampToValueAtTime(2200, now + 0.07);
+              filter.Q.value = 1.9;
+              const sGain = ctx.createGain();
+              sGain.gain.setValueAtTime(0.001, now);
+              sGain.gain.linearRampToValueAtTime(0.06, now + 0.012);
+              sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+              src.connect(filter).connect(sGain).connect(ctx.destination);
+              src.start(now);
+              src.stop(now + 0.09);
+            }
+            return;
+          }
+
+          if (this.noiseBuffer) {
+            const src = ctx.createBufferSource();
+            src.buffer = this.noiseBuffer;
+            const filter = ctx.createBiquadFilter();
+            filter.type = "bandpass";
+            filter.frequency.setValueAtTime(dog && dog.id === "winston" ? 390 : 520, now);
+            filter.frequency.exponentialRampToValueAtTime(dog && dog.id === "winston" ? 860 : 1180, now + 0.09);
+            filter.Q.value = 1.6;
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.085, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+            src.connect(filter).connect(gain).connect(ctx.destination);
+            src.start(now);
+            src.stop(now + 0.12);
+          }
+
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(v.flapF1, now);
+          osc.frequency.exponentialRampToValueAtTime(v.flapF2, now + 0.075);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.08, now + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.1);
+        }
+
+        playBark(dog) {
+          if (this.muted) return;
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const curDog = dog || getDogById(selectedDogId);
+          const v = curDog.voice;
+
+          if (curDog.isFish) {
+            // Double cheerful bubble-splash greeting
+            [0, 0.08].forEach((delay, idx) => {
+              const o = ctx.createOscillator();
+              const g = ctx.createGain();
+              o.type = "sine";
+              const base = idx === 0 ? 290 : 390;
+              o.frequency.setValueAtTime(base, now + delay);
+              o.frequency.exponentialRampToValueAtTime(base * 2.15, now + delay + 0.07);
+              g.gain.setValueAtTime(0.001, now + delay);
+              g.gain.linearRampToValueAtTime(0.11, now + delay + 0.01);
+              g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.11);
+              o.connect(g).connect(ctx.destination);
+              o.start(now + delay);
+              o.stop(now + delay + 0.12);
+            });
+            if (this.noiseBuffer) {
+              const src = ctx.createBufferSource();
+              src.buffer = this.noiseBuffer;
+              const filter = ctx.createBiquadFilter();
+              filter.type = "highpass";
+              filter.frequency.setValueAtTime(1400, now);
+              const g = ctx.createGain();
+              g.gain.setValueAtTime(0.001, now);
+              g.gain.linearRampToValueAtTime(0.07, now + 0.02);
+              g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+              src.connect(filter).connect(g).connect(ctx.destination);
+              src.start(now);
+              src.stop(now + 0.2);
+            }
+            return;
+          }
+
+          const osc = ctx.createOscillator();
+          const osc2 = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const gain = ctx.createGain();
+
+          osc.type = "triangle";
+          osc2.type = "sine";
+
+          osc.frequency.setValueAtTime(v.f1, now);
+          osc.frequency.exponentialRampToValueAtTime(v.f2, now + 0.048);
+          osc.frequency.exponentialRampToValueAtTime(v.f3, now + 0.125);
+
+          osc2.frequency.setValueAtTime(v.f1 * v.o2, now);
+          osc2.frequency.exponentialRampToValueAtTime(v.f2 * (v.o2 - 0.12), now + 0.048);
+          osc2.frequency.exponentialRampToValueAtTime(v.f3 * 1.55, now + 0.125);
+
+          filter.type = "bandpass";
+          filter.frequency.setValueAtTime(v.f2 * 1.35, now);
+          filter.Q.value = v.q;
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(v.vol, now + 0.016);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+          osc.connect(filter);
+          osc2.connect(filter);
+          filter.connect(gain).connect(ctx.destination);
+
+          osc.start(now);
+          osc2.start(now);
+          osc.stop(now + 0.15);
+          osc2.stop(now + 0.15);
+        }
+
+        playPoint() {
+          if (this.muted) return;
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+
+          const notes = [659.25, 987.77];
+          notes.forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            const t = now + i * 0.065;
+            osc.frequency.setValueAtTime(freq, t);
+            gain.gain.setValueAtTime(0.001, t);
+            gain.gain.linearRampToValueAtTime(0.105, t + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.22);
+          });
+        }
+
+        playHit() {
+          if (this.muted) return;
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(195, now);
+          osc.frequency.exponentialRampToValueAtTime(62, now + 0.18);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.21);
+
+          const osc2 = ctx.createOscillator();
+          const gain2 = ctx.createGain();
+          osc2.type = "sine";
+          osc2.frequency.setValueAtTime(420, now + 0.05);
+          osc2.frequency.exponentialRampToValueAtTime(160, now + 0.34);
+          gain2.gain.setValueAtTime(0.001, now + 0.05);
+          gain2.gain.linearRampToValueAtTime(0.08, now + 0.08);
+          gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc2.connect(gain2).connect(ctx.destination);
+          osc2.start(now + 0.05);
+          osc2.stop(now + 0.36);
+        }
+
+        playLevelUp() {
+          if (this.muted) return;
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const notes = [440, 554.37, 659.25, 880, 1108.73];
+          notes.forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = i === notes.length - 1 ? "sine" : "triangle";
+            const t = now + i * 0.068;
+            osc.frequency.setValueAtTime(freq, t);
+            gain.gain.setValueAtTime(0.001, t);
+            gain.gain.linearRampToValueAtTime(0.115, t + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.36);
+          });
+        }
+
+        playNewBest() {
+          if (this.muted) return;
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "triangle";
+            const t = now + i * 0.075;
+            osc.frequency.setValueAtTime(freq, t);
+            gain.gain.setValueAtTime(0.001, t);
+            gain.gain.linearRampToValueAtTime(0.11, t + 0.014);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.28);
+          });
+        }
+      }
+
+      // ---------- DOM Elements ----------
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score-display");
+      const activeDogPill = document.getElementById("active-dog-pill");
+      const activeDogDot = document.getElementById("active-dog-dot");
+      const activeDogLabel = document.getElementById("active-dog-label");
+      const milestoneToast = document.getElementById("milestone-toast");
+      const muteBtn = document.getElementById("mute-btn");
+      const iconSoundOn = document.getElementById("icon-sound-on");
+      const iconSoundOff = document.getElementById("icon-sound-off");
+
+      const startOverlay = document.getElementById("start-overlay");
+      const activeDogGrid = document.getElementById("active-dog-grid");
+      const legacyDogGrid = document.getElementById("legacy-dog-grid");
+      const playBtn = document.getElementById("play-btn");
+      const playBtnLabel = document.getElementById("play-btn-label");
+      const overallBestVal = document.getElementById("overall-best-val");
+
+      const gameoverOverlay = document.getElementById("gameover-overlay");
+      const gameoverDogLine = document.getElementById("gameover-dog-line");
+      const gameoverDogDot = document.getElementById("gameover-dog-dot");
+      const gameoverDogName = document.getElementById("gameover-dog-name");
+      const retryBtn = document.getElementById("retry-btn");
+      const switchDogBtn = document.getElementById("switch-dog-btn");
+      const levelPill = document.getElementById("level-pill");
+      const hudLevelLabel = document.getElementById("hud-level-label");
+      const hudLevelCount = document.getElementById("hud-level-count");
+      const levelProgressFill = document.getElementById("level-progress-fill");
+      const levelBanner = document.getElementById("level-banner");
+      const selectedLevelNameEl = document.getElementById("selected-level-name");
+      const unlockedLevelBadge = document.getElementById("unlocked-level-badge");
+      const levelPillsRow = document.getElementById("level-pills-row");
+      const finalLevelEl = document.getElementById("final-level");
+      const finalScoreEl = document.getElementById("final-score");
+      const dogBestLabelEl = document.getElementById("dog-best-label");
+      const finalDogBestEl = document.getElementById("final-dog-best");
+      const finalOverallBestEl = document.getElementById("final-overall-best");
+      const newDogBestBadge = document.getElementById("new-dog-best-badge");
+      const newOverallBadge = document.getElementById("new-overall-badge");
+      const medalSlot = document.getElementById("medal-slot");
+      const medalLabel = document.getElementById("medal-label");
+
+      const sound = new SoundEngine();
+
+      function syncMuteIcon() {
+        muteBtn.classList.toggle("muted", sound.muted);
+        iconSoundOn.style.display = sound.muted ? "none" : "block";
+        iconSoundOff.style.display = sound.muted ? "block" : "none";
+        muteBtn.setAttribute("aria-label", sound.muted ? "Unmute sound" : "Mute sound");
+      }
+      syncMuteIcon();
+
+      // ---------- Character Select Roster ----------
+      const previewItems = [];
+
+      function buildRosterUI() {
+        activeDogGrid.innerHTML = "";
+        legacyDogGrid.innerHTML = "";
+        previewItems.length = 0;
+
+        DOGS.forEach((dog) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "dog-card" + (dog.legacy ? " legacy-card" : "") + (dog.id === selectedDogId ? " selected" : "");
+          btn.dataset.dogId = dog.id;
+          btn.setAttribute("aria-pressed", dog.id === selectedDogId ? "true" : "false");
+
+          if (dog.legacy) {
+            const ribbon = document.createElement("span");
+            ribbon.className = "legacy-ribbon";
+            ribbon.textContent = "Legacy";
+            btn.appendChild(ribbon);
+          }
+
+          const pCanvas = document.createElement("canvas");
+          pCanvas.className = "preview-canvas";
+          pCanvas.width = 192;
+          pCanvas.height = 140;
+          btn.appendChild(pCanvas);
+
+          const nameEl = document.createElement("span");
+          nameEl.className = "dog-name";
+          nameEl.textContent = dog.name;
+          btn.appendChild(nameEl);
+
+          const subEl = document.createElement("span");
+          subEl.className = "dog-sub";
+          subEl.textContent = dog.subtitle;
+          btn.appendChild(subEl);
+
+          const bestEl = document.createElement("span");
+          bestEl.className = "dog-best";
+          bestEl.textContent = `Best: ${dogBests[dog.id] || 0}`;
+          btn.appendChild(bestEl);
+
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            selectDog(dog.id, true);
+          });
+
+          const container = dog.group === "legacy" ? legacyDogGrid : activeDogGrid;
+          container.appendChild(btn);
+
+          previewItems.push({
+            dog,
+            btn,
+            bestEl,
+            canvas: pCanvas,
+            ctx: pCanvas.getContext("2d")
+          });
+        });
+
+        syncSelectedDogUI();
+      }
+
+      function syncSelectedDogUI() {
+        const dog = getDogById(selectedDogId);
+        playBtnLabel.textContent = `Play as ${dog.name}`;
+        overallBestVal.textContent = overallBest;
+
+        activeDogDot.style.background = dog.accent;
+        activeDogLabel.textContent = dog.legacy ? `${dog.name} ★` : dog.name;
+        activeDogPill.classList.toggle("legacy", dog.legacy);
+
+        previewItems.forEach((item) => {
+          const isSel = item.dog.id === selectedDogId;
+          item.btn.classList.toggle("selected", isSel);
+          item.btn.setAttribute("aria-pressed", isSel ? "true" : "false");
+          item.bestEl.textContent = `Best: ${dogBests[item.dog.id] || 0}`;
+        });
+      }
+
+      function selectDog(id, playPreviewSound) {
+        selectedDogId = getDogById(id).id;
+        writeStorage(KEY_SELECTED_DOG, selectedDogId);
+        syncSelectedDogUI();
+        const dog = getDogById(selectedDogId);
+        player.radius = dog.hitboxRadius;
+        if (playPreviewSound) {
+          sound.ensureContext();
+          sound.playBark(dog);
+        }
+      }
+
+      // ---------- Responsive Main Canvas ----------
+      let viewW = 480;
+      let viewH = 720;
+      let dpr = 1;
+      let groundH = 92;
+
+      function resizeCanvas() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewW = Math.max(300, window.innerWidth);
+        viewH = Math.max(400, window.innerHeight);
+        canvas.width = Math.round(viewW * dpr);
+        canvas.height = Math.round(viewH * dpr);
+        canvas.style.width = `${viewW}px`;
+        canvas.style.height = `${viewH}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        groundH = Math.round(Math.max(66, Math.min(104, viewH * 0.14)));
+
+        if (state === "start") {
+          player.x = Math.round(viewW * 0.5);
+          player.y = Math.round((viewH - groundH) * 0.45);
+        } else if (player.y > viewH - groundH - player.radius) {
+          player.y = viewH - groundH - player.radius;
+        }
+      }
+
+      function getPlayStartX() {
+        return Math.round(Math.max(88, Math.min(viewW * 0.30, 260)));
+      }
+
+      function getPlayStartY() {
+        return Math.round((viewH - groundH) * 0.47);
+      }
+
+      // ---------- Game State ----------
+      let state = "start";
+      let score = 0;
+      let isNewDogBest = false;
+      let isNewOverallBest = false;
+      let animTime = 0;
+      let lastFrameTime = 0;
+      let rafId = null;
+      let deathTimestamp = 0;
+
+      let scrollOffset = 0;
+      let cloudOffsetFar = 0;
+      let cloudOffsetNear = 0;
+      let hillOffsetFar = 0;
+      let hillOffsetNear = 0;
+      let shakeTime = 0;
+      let shakeIntensity = 0;
+      let flashAlpha = 0;
+      let spawnTimer = 0;
+      let toastTimer = null;
+      let legacySparkleTimer = 0;
+
+      const TROUTBECK_THEMES = ["waterfall", "bridge", "cabin"];
+      let obstacleIndex = 0;
+
+      const obstacles = [];
+      const particles = [];
+      const cloudsFar = [];
+      const cloudsNear = [];
+      const grassTufts = [];
+      const valleyTrees = [];
+      const valleyLeaves = [];
+      const mistWisps = [];
+      const stars = [];
+      const fireflies = [];
+
+      const player = {
+        x: 150,
+        y: 300,
+        vy: 0,
+        angle: 0,
+        radius: getDogById(selectedDogId).hitboxRadius,
+        wingPhase: 0,
+        flapBoost: 0,
+        earAngle: 0,
+        tagSwing: 0,
+        blinkTimer: 2.8,
+        blinking: false,
+        expression: "happy"
+      };
+
+      function getPhysics() {
+        const scale = Math.max(0.86, Math.min(1.12, viewH / 700));
+        return {
+          gravity: 1260 * scale,
+          flapVelocity: -415 * scale,
+          maxFallSpeed: 640 * scale,
+          scale
+        };
+      }
+
+      function getDifficulty() {
+        const lv = getLevelConfig(currentLevel);
+        const mastery = Math.max(0, currentLevel - 5);
+        const playH = viewH - groundH;
+        const baseSpeed = Math.max(194, Math.min(238, viewW * 0.39));
+        const speed = baseSpeed * (lv.speedMult + mastery * 0.045);
+        const baseGap = Math.max(166, Math.min(204, playH * 0.315));
+        const minFairGap = Math.max(134, Math.min(156, playH * 0.245));
+        const gap = Math.max(minFairGap, baseGap * lv.gapScale - mastery * 3);
+        const baseClearX = Math.max(162, Math.min(212, viewW * 0.37));
+        const clearGapX = Math.max(128, baseClearX * lv.clearGapScale - mastery * 4);
+        return { speed, gap, clearGapX };
+      }
+
+      function syncLevelHUD() {
+        hudLevelLabel.textContent = currentLevel > 5 ? `LVL ${currentLevel}★` : `LVL ${currentLevel}`;
+        hudLevelCount.textContent = `${obstaclesInLevel}/${OBSTACLES_PER_LEVEL}`;
+        const pct = Math.min(100, (obstaclesInLevel / OBSTACLES_PER_LEVEL) * 100);
+        levelProgressFill.style.width = `${pct}%`;
+      }
+
+      function showLevelBanner(lvlNum) {
+        const lv = getLevelConfig(lvlNum);
+        levelBanner.textContent =
+          lvlNum > 5 ? `Level ${lvlNum} ★ Starlight Mastery!` : `Level ${lvlNum} • ${lv.name}`;
+        levelBanner.classList.add("show");
+        if (levelBannerTimer) clearTimeout(levelBannerTimer);
+        levelBannerTimer = setTimeout(() => {
+          levelBanner.classList.remove("show");
+        }, 2100);
+      }
+
+      function buildLevelPickerUI() {
+        if (!levelPillsRow) return;
+        levelPillsRow.innerHTML = "";
+        const selLv = getLevelConfig(selectedStartLevel);
+        selectedLevelNameEl.textContent = `Lv ${selLv.num} • ${selLv.name}`;
+        unlockedLevelBadge.textContent = `Unlocked: Lv ${highestUnlockedLevel}`;
+
+        LEVELS.forEach((lv) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          const locked = lv.num > highestUnlockedLevel;
+          btn.className = "lvl-btn" + (lv.num === selectedStartLevel ? " selected" : "");
+          btn.disabled = locked;
+          btn.title = locked ? `Reach Level ${lv.num} to unlock ${lv.name}` : `Start at Level ${lv.num}: ${lv.name}`;
+          btn.textContent = locked ? `🔒${lv.num}` : `${lv.num}`;
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (locked) return;
+            sound.ensureContext();
+            selectedStartLevel = lv.num;
+            currentLevel = lv.num;
+            writeStorage(KEY_START_LEVEL, selectedStartLevel);
+            buildLevelPickerUI();
+          });
+          levelPillsRow.appendChild(btn);
+        });
+      }
+
+      function initScenery() {
+        cloudsFar.length = 0;
+        cloudsNear.length = 0;
+        grassTufts.length = 0;
+
+        for (let i = 0; i < 6; i++) {
+          cloudsFar.push({
+            x: i * 240 + Math.random() * 80,
+            y: 48 + Math.random() * 140,
+            scale: 0.62 + Math.random() * 0.45
+          });
+        }
+        for (let i = 0; i < 5; i++) {
+          cloudsNear.push({
+            x: i * 290 + Math.random() * 110,
+            y: 88 + Math.random() * 165,
+            scale: 0.9 + Math.random() * 0.4
+          });
+        }
+        for (let i = 0; i < 36; i++) {
+          grassTufts.push({
+            x: i * 48,
+            h: 7 + Math.random() * 8,
+            hasFlower: i % 7 === 2,
+            flowerColor: i % 14 === 2 ? "#f6d57a" : "#e8f2dc"
+          });
+        }
+
+        valleyTrees.length = 0;
+        const treeKinds = ["oak", "cedar", "bare", "oak", "walnut", "cedar"];
+        for (let i = 0; i < 20; i++) {
+          valleyTrees.push({
+            x: i * 96 + Math.random() * 34,
+            h: 48 + Math.random() * 44,
+            w: 24 + Math.random() * 18,
+            kind: treeKinds[i % treeKinds.length],
+            shade: i % 3
+          });
+        }
+
+        valleyLeaves.length = 0;
+        const leafColors = ["#c26434", "#d98c45", "#a34a28", "#e2ad54", "#8c3d22"];
+        for (let i = 0; i < 12; i++) {
+          valleyLeaves.push({
+            x: Math.random() * 1200,
+            y: 40 + Math.random() * 420,
+            size: 4 + Math.random() * 3.5,
+            speed: 18 + Math.random() * 24,
+            fallSpeed: 12 + Math.random() * 14,
+            swayPhase: Math.random() * Math.PI * 2,
+            swayAmp: 12 + Math.random() * 14,
+            rot: Math.random() * Math.PI * 2,
+            rotSpeed: (Math.random() - 0.5) * 2.2,
+            color: leafColors[i % leafColors.length]
+          });
+        }
+
+        mistWisps.length = 0;
+        for (let i = 0; i < 5; i++) {
+          mistWisps.push({
+            x: i * 280 + Math.random() * 90,
+            yOffset: 16 + Math.random() * 52,
+            w: 140 + Math.random() * 110,
+            h: 22 + Math.random() * 16,
+            alpha: 0.12 + Math.random() * 0.1
+          });
+        }
+
+        stars.length = 0;
+        for (let i = 0; i < 65; i++) {
+          stars.push({
+            xFrac: Math.random(),
+            yFrac: Math.random() * 0.62,
+            r: 0.9 + Math.random() * 1.9,
+            phase: Math.random() * Math.PI * 2,
+            speed: 1.4 + Math.random() * 2.2
+          });
+        }
+
+        fireflies.length = 0;
+        for (let i = 0; i < 18; i++) {
+          fireflies.push({
+            x: Math.random() * 1100,
+            yOffset: 14 + Math.random() * 185,
+            phase: Math.random() * Math.PI * 2,
+            driftX: (Math.random() - 0.5) * 26,
+            driftY: 12 + Math.random() * 18,
+            r: 2.2 + Math.random() * 2.0
+          });
+        }
+      }
+
+      function spawnFlapParticles(dog) {
+        if (dog.isFish) {
+          for (let i = 0; i < 5; i++) {
+            particles.push({
+              kind: "bubble",
+              x: player.x - 18 + (Math.random() - 0.5) * 16,
+              y: player.y + (Math.random() - 0.5) * 14,
+              vx: -65 - Math.random() * 55,
+              vy: -38 - Math.random() * 48,
+              r: 3.2 + Math.random() * 3.8,
+              alpha: 0.92,
+              life: 0,
+              maxLife: 0.48 + Math.random() * 0.22,
+              color: i % 2 === 0 ? "#8de0ee" : "#e8fbff"
+            });
+          }
+          for (let i = 0; i < 2; i++) {
+            particles.push({
+              kind: "puff",
+              x: player.x - 22,
+              y: player.y + 4 + (Math.random() - 0.5) * 8,
+              vx: -80 - Math.random() * 35,
+              vy: 28 + Math.random() * 35,
+              r: 2.8 + Math.random() * 2,
+              alpha: 0.85,
+              life: 0,
+              maxLife: 0.34,
+              color: "#d4f5fc"
+            });
+          }
+          return;
+        }
+        for (let i = 0; i < 5; i++) {
+          particles.push({
+            kind: "puff",
+            x: player.x - 20 + (Math.random() - 0.5) * 14,
+            y: player.y + 8 + (Math.random() - 0.5) * 10,
+            vx: -70 - Math.random() * 65,
+            vy: 35 + Math.random() * 55,
+            r: 5 + Math.random() * 5,
+            alpha: 0.85,
+            life: 0,
+            maxLife: 0.36 + Math.random() * 0.16,
+            color: dog.legacy && i % 2 === 1 ? "#fff4c2" : "#ffffff"
+          });
+        }
+        particles.push({
+          kind: "sparkle",
+          x: player.x - 10,
+          y: player.y - (dog.legacy ? 12 : 6),
+          vx: -50 - Math.random() * 40,
+          vy: -25 - Math.random() * 25,
+          r: dog.legacy ? 6 : 5,
+          alpha: 1,
+          life: 0,
+          maxLife: 0.48,
+          color: dog.legacy ? "#ffd859" : dog.accent
+        });
+      }
+
+      function spawnPointBurst(x, y, dog) {
+        for (let i = 0; i < 8; i++) {
+          const ang = (Math.PI * 2 * i) / 8 + Math.random() * 0.3;
+          const spd = 70 + Math.random() * 90;
+          particles.push({
+            kind: i % 2 === 0 ? "sparkle" : "puff",
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 20,
+            r: i % 2 === 0 ? 6 : 4,
+            alpha: 1,
+            life: 0,
+            maxLife: 0.48 + Math.random() * 0.2,
+            color: i % 2 === 0 ? "#ffd94a" : dog.accent
+          });
+        }
+      }
+
+      function spawnBonkParticles(x, y) {
+        for (let i = 0; i < 10; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 90 + Math.random() * 140;
+          particles.push({
+            kind: "sparkle",
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 30,
+            r: 5 + Math.random() * 4,
+            alpha: 1,
+            life: 0,
+            maxLife: 0.55 + Math.random() * 0.2,
+            color: i % 2 === 0 ? "#ffe26a" : "#ffffff"
+          });
+        }
+      }
+
+      function showMilestoneToast(text) {
+        milestoneToast.textContent = text;
+        milestoneToast.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          milestoneToast.classList.remove("show");
+        }, 1250);
+      }
+
+      function renderMedal(s) {
+        let fill = null;
+        let rim = null;
+        let label = "Keep going!";
+        if (s >= 35) {
+          fill = "linear-gradient(145deg,#e5f8ff,#9bdcff)";
+          rim = "#5fb5e0";
+          label = "Platinum";
+        } else if (s >= 20) {
+          fill = "linear-gradient(145deg,#ffe985,#f7b626)";
+          rim = "#c7850a";
+          label = "Gold";
+        } else if (s >= 10) {
+          fill = "linear-gradient(145deg,#f5f7fa,#b9c2cc)";
+          rim = "#7d8894";
+          label = "Silver";
+        } else if (s >= 5) {
+          fill = "linear-gradient(145deg,#f2b885,#c47439)";
+          rim = "#8b4b1f";
+          label = "Bronze";
+        }
+
+        if (!fill) {
+          medalSlot.style.background = "#f4ebe1";
+          medalSlot.style.borderColor = "var(--ink)";
+          medalSlot.innerHTML = `
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="#c7b2a4" aria-hidden="true">
+              <circle cx="7" cy="9" r="2.3" />
+              <circle cx="12" cy="6.4" r="2.3" />
+              <circle cx="17" cy="9" r="2.3" />
+              <path d="M12 11.4c-3.3 0-5.9 2.5-5.9 5.1 0 1.9 1.4 3.2 3.1 3.2 1 0 1.9-.4 2.8-.4s1.8.4 2.8.4c1.7 0 3.1-1.3 3.1-3.2 0-2.6-2.6-5.1-5.9-5.1z" />
+            </svg>
+          `;
+        } else {
+          medalSlot.style.background = fill;
+          medalSlot.style.borderColor = rim;
+          medalSlot.innerHTML = `
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="#ffffff" stroke="#463125" stroke-width="1.6" aria-hidden="true">
+              <circle cx="7" cy="9" r="2.2" />
+              <circle cx="12" cy="6.2" r="2.2" />
+              <circle cx="17" cy="9" r="2.2" />
+              <path d="M12 11.2c-3.4 0-6 2.6-6 5.2 0 1.9 1.4 3.3 3.2 3.3 1 0 1.9-.4 2.8-.4s1.8.4 2.8.4c1.8 0 3.2-1.4 3.2-3.3 0-2.6-2.6-5.2-6-5.2z" />
+            </svg>
+          `;
+        }
+        medalLabel.textContent = label;
+      }
+
+      // ---------- State Transitions ----------
+      function resetWorld() {
+        const dog = getDogById(selectedDogId);
+        obstacles.length = 0;
+        particles.length = 0;
+        score = 0;
+        currentLevel = selectedStartLevel;
+        obstaclesInLevel = 0;
+        obstacleIndex = 0;
+        atmo = cloneAtmo(getLevelConfig(currentLevel));
+        isNewDogBest = false;
+        isNewOverallBest = false;
+        spawnTimer = 0.65;
+        shakeTime = 0;
+        flashAlpha = 0;
+
+        player.x = getPlayStartX();
+        player.y = getPlayStartY();
+        player.vy = 0;
+        player.angle = 0;
+        player.radius = dog.hitboxRadius;
+        player.flapBoost = 0;
+        player.earAngle = 0;
+        player.tagSwing = 0;
+        player.expression = "happy";
+        player.blinkTimer = 2.4;
+        player.blinking = false;
+
+        scoreEl.textContent = "0";
+        syncLevelHUD();
+      }
+
+      function startGame() {
+        sound.ensureContext();
+        const dog = getDogById(selectedDogId);
+        resetWorld();
+        state = "playing";
+        startOverlay.classList.remove("active");
+        gameoverOverlay.classList.remove("active");
+        scoreEl.classList.add("visible");
+        activeDogPill.classList.add("visible");
+        levelPill.classList.add("visible");
+        sound.playBark(dog);
+        doFlap();
+      }
+
+      function openCharacterSelect() {
+        state = "start";
+        obstacles.length = 0;
+        particles.length = 0;
+        scoreEl.classList.remove("visible");
+        activeDogPill.classList.remove("visible");
+        levelPill.classList.remove("visible");
+        levelBanner.classList.remove("show");
+        currentLevel = selectedStartLevel;
+        buildLevelPickerUI();
+        gameoverOverlay.classList.remove("active");
+        startOverlay.classList.add("active");
+        player.expression = "happy";
+        player.angle = 0;
+        player.x = Math.round(viewW * 0.5);
+        player.y = Math.round((viewH - groundH) * 0.45);
+        syncSelectedDogUI();
+      }
+
+      function doFlap() {
+        const dog = getDogById(selectedDogId);
+        const phys = getPhysics();
+        player.vy = phys.flapVelocity;
+        player.flapBoost = 1;
+        player.earAngle = -0.58;
+        player.tagSwing = -0.45;
+        player.angle = Math.max(-0.46, player.angle - 0.55);
+        spawnFlapParticles(dog);
+        sound.playFlap(dog);
+      }
+
+      function triggerCollision() {
+        if (state !== "playing") return;
+        const dog = getDogById(selectedDogId);
+        state = "dying";
+        deathTimestamp = performance.now();
+        player.expression = "surprised";
+        player.vy = Math.min(player.vy, -140);
+        shakeTime = 0.28;
+        shakeIntensity = 9;
+        flashAlpha = 0.55;
+        spawnBonkParticles(player.x + 8, player.y);
+        sound.playHit();
+
+        const prevDogBest = parseInt(dogBests[dog.id], 10) || 0;
+        if (score > prevDogBest) {
+          dogBests[dog.id] = score;
+          isNewDogBest = true;
+          writeStorage(KEY_DOG_BESTS, JSON.stringify(dogBests));
+          if (dog.id === "minnie") {
+            writeStorage(KEY_LEGACY_MINNIE_BEST, score);
+          }
+        }
+        if (score > overallBest) {
+          overallBest = score;
+          isNewOverallBest = true;
+          writeStorage(KEY_OVERALL_BEST, overallBest);
+        }
+      }
+
+      function showGameOver() {
+        const dog = getDogById(selectedDogId);
+        state = "gameover";
+        scoreEl.classList.remove("visible");
+        activeDogPill.classList.remove("visible");
+        levelPill.classList.remove("visible");
+        levelBanner.classList.remove("show");
+        if (finalLevelEl) {
+          finalLevelEl.textContent = currentLevel > 5 ? `Lv ${currentLevel}★` : `Lv ${currentLevel}`;
+        }
+        buildLevelPickerUI();
+
+        gameoverDogDot.style.background = dog.accent;
+        gameoverDogName.textContent = dog.legacy ? `${dog.name} • Horst Legacy` : `${dog.name} • Troutbeck`;
+        gameoverDogLine.classList.toggle("legacy", dog.legacy);
+
+        finalScoreEl.textContent = score;
+        dogBestLabelEl.textContent = dog.name;
+        finalDogBestEl.textContent = dogBests[dog.id] || 0;
+        finalOverallBestEl.textContent = overallBest;
+        newDogBestBadge.classList.toggle("hidden", !isNewDogBest);
+        newOverallBadge.classList.toggle("hidden", !isNewOverallBest);
+
+        renderMedal(score);
+        syncSelectedDogUI();
+        gameoverOverlay.classList.add("active");
+        if ((isNewDogBest || isNewOverallBest) && score > 0) {
+          sound.playNewBest();
+        }
+      }
+
+      function handleCanvasPointer(e) {
+        if (e && e.target && e.target.closest && (e.target.closest("#mute-btn") || e.target.closest(".roster-panel"))) {
+          return;
+        }
+        sound.ensureContext();
+        if (state === "playing") {
+          doFlap();
+        } else if (state === "gameover") {
+          if (performance.now() - deathTimestamp > 450) {
+            startGame();
+          }
+        }
+      }
+
+      // ---------- Obstacles (Natural Troutbeck Proportions) ----------
+      function getLandmarkDimensions(theme, playH) {
+        const scale = Math.max(0.84, Math.min(1.12, viewW / 480));
+        if (theme === "bridge") {
+          // Wide horizontal low-water concrete bridge — slightly raised so all 3 culverts sit clearly above creek
+          return {
+            w: Math.round(Math.max(216, Math.min(284, 246 * scale))),
+            minBottomH: Math.round(Math.max(96, playH * 0.17)),
+            maxBottomH: Math.round(Math.max(132, playH * 0.235))
+          };
+        }
+        if (theme === "waterfall") {
+          // Wide natural two-tiered limestone waterfall — dramatic varied crest height
+          return {
+            w: Math.round(Math.max(196, Math.min(258, 224 * scale))),
+            minBottomH: Math.round(Math.max(152, playH * 0.26)),
+            maxBottomH: Math.round(Math.max(218, playH * 0.39))
+          };
+        }
+        // Sugar shack (complete intact log cabin resting naturally on a slight knoll)
+        return {
+          w: Math.round(Math.max(206, Math.min(272, 236 * scale))),
+          minBottomH: Math.round(Math.max(138, playH * 0.24)),
+          maxBottomH: Math.round(Math.max(186, playH * 0.34))
+        };
+      }
+
+      function spawnObstacle() {
+        const diff = getDifficulty();
+        const playH = viewH - groundH;
+        const theme = TROUTBECK_THEMES[obstacleIndex % TROUTBECK_THEMES.length];
+        obstacleIndex += 1;
+
+        const dims = getLandmarkDimensions(theme, playH);
+        const minCanopyH = Math.max(58, playH * 0.105);
+        const maxBottomHAllowed = playH - minCanopyH - diff.gap;
+        const lo = Math.min(dims.minBottomH, Math.max(66, maxBottomHAllowed - 18));
+        const hi = Math.max(lo + 6, Math.min(dims.maxBottomH, maxBottomHAllowed));
+        const landmarkH = lo + Math.random() * (hi - lo);
+
+        const bottomY = playH - landmarkH;
+        const topH = Math.max(minCanopyH, bottomY - diff.gap);
+
+        obstacles.push({
+          x: viewW + 32,
+          w: dims.w,
+          topH,
+          bottomY,
+          passed: false,
+          theme,
+          seed: Math.random() * 100
+        });
+      }
+
+      // Tight, forgiving per-landmark solid rectangles (leaves/smoke/foam stay purely decorative)
+      function getObstacleHitboxes(ob, floorY) {
+        const boxes = [];
+        const x = ob.x;
+        const w = ob.w;
+        const topH = ob.topH;
+        const bottomY = ob.bottomY;
+        const botH = floorY - bottomY;
+
+        if (ob.theme === "cabin") {
+          // Bottom: intact cabin walls + lower roof slope + narrower upper pitched roof ridge
+          const roofH = Math.min(54, botH * 0.38);
+          const ridgeH = Math.max(10, roofH * 0.56);
+          const eaveY = bottomY + ridgeH;
+          boxes.push({
+            left: x + 16,
+            right: x + w - 16,
+            top: eaveY + 3,
+            bottom: floorY
+          });
+          boxes.push({
+            left: x + 36,
+            right: x + w - 36,
+            top: bottomY + 5,
+            bottom: eaveY + 6
+          });
+          // Top: overhanging leafy walnut/oak bough (inset generously from outer leaf tips)
+          boxes.push({
+            left: x + 22,
+            right: x + w - 22,
+            top: 0,
+            bottom: Math.max(12, topH - 11)
+          });
+        } else if (ob.theme === "bridge") {
+          // Bottom: wide flat concrete deck (water ripples & grass tufts stay harmless)
+          boxes.push({
+            left: x + 14,
+            right: x + w - 14,
+            top: bottomY + 4,
+            bottom: floorY
+          });
+          // Top: curving oak/cedar canopy dipping over the creek bridge (inset from delicate twigs)
+          boxes.push({
+            left: x + 20,
+            right: x + w - 20,
+            top: 0,
+            bottom: Math.max(12, topH - 10)
+          });
+        } else {
+          // Waterfall: stepped natural limestone cliff crest (foam splashes & droplets stay harmless)
+          const upperTierH = Math.min(48, botH * 0.34);
+          boxes.push({
+            left: x + 12,
+            right: x + w - 12,
+            top: bottomY + upperTierH,
+            bottom: floorY
+          });
+          boxes.push({
+            left: x + 18,
+            right: x + w * 0.72,
+            top: bottomY + 5,
+            bottom: bottomY + upperTierH + 6
+          });
+          // Top: cliff-side autumn branch canopy (inset from outer hanging leaves)
+          boxes.push({
+            left: x + 24,
+            right: x + w - 24,
+            top: 0,
+            bottom: Math.max(12, topH - 11)
+          });
+        }
+
+        return boxes;
+      }
+
+      function checkCollision() {
+        const floorY = viewH - groundH;
+        if (player.y + player.radius >= floorY) {
+          player.y = floorY - player.radius;
+          return true;
+        }
+        if (player.y - player.radius < -24) {
+          player.y = -24 + player.radius;
+          player.vy = Math.max(0, player.vy);
+        }
+
+        // Slightly forgiving dog hitbox radius
+        const r = Math.max(12, player.radius - 2);
+        const cx = player.x;
+        const cy = player.y;
+
+        for (let i = 0; i < obstacles.length; i++) {
+          const boxes = getObstacleHitboxes(obstacles[i], floorY);
+          for (let j = 0; j < boxes.length; j++) {
+            const b = boxes[j];
+            const closestX = Math.max(b.left, Math.min(cx, b.right));
+            const closestY = Math.max(b.top, Math.min(cy, b.bottom));
+            const dx = cx - closestX;
+            const dy = cy - closestY;
+            if (dx * dx + dy * dy < r * r) return true;
+          }
+        }
+        return false;
+      }
+
+      // ---------- Shared Drawing Helpers ----------
+      function roundRectPath(c, x, y, w, h, r) {
+        const rr = Math.min(r, w / 2, h / 2);
+        c.beginPath();
+        c.moveTo(x + rr, y);
+        c.arcTo(x + w, y, x + w, y + h, rr);
+        c.arcTo(x + w, y + h, x, y + h, rr);
+        c.arcTo(x, y + h, x, y, rr);
+        c.arcTo(x, y, x + w, y, rr);
+        c.closePath();
+      }
+
+      function drawMiniStarOn(c, x, y, r, fill, stroke, lineW) {
+        c.save();
+        c.translate(x, y);
+        c.fillStyle = fill;
+        c.strokeStyle = stroke || "#463125";
+        c.lineWidth = lineW || 1.4;
+        c.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const rad = i % 2 === 0 ? r : r * 0.42;
+          const a = (Math.PI * i) / 4;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.restore();
+      }
+
+      function drawFluffyPuffOn(c, cx, cy, puffs, rBase, fill, stroke, lineW) {
+        c.save();
+        c.fillStyle = fill;
+        if (stroke) {
+          c.strokeStyle = stroke;
+          c.lineWidth = lineW || 2.4;
+          puffs.forEach(([px, py, pr]) => {
+            c.beginPath();
+            c.arc(cx + px, cy + py, pr, 0, Math.PI * 2);
+            c.stroke();
+          });
+        }
+        c.beginPath();
+        c.arc(cx, cy, rBase, 0, Math.PI * 2);
+        c.fill();
+        puffs.forEach(([px, py, pr]) => {
+          c.beginPath();
+          c.arc(cx + px, cy + py, pr, 0, Math.PI * 2);
+          c.fill();
+        });
+        c.restore();
+      }
+
+      function drawPuppyWingOn(c, wingAngle, outline, fillMain, fillTint, lineTint) {
+        c.save();
+        c.translate(-3, -1);
+        c.rotate(wingAngle);
+        c.fillStyle = fillMain;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.bezierCurveTo(-12, -16, -24, -12, -20, -2);
+        c.bezierCurveTo(-24, 3, -16, 10, -10, 6);
+        c.bezierCurveTo(-10, 12, -2, 11, 2, 4);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.fillStyle = fillTint;
+        c.beginPath();
+        c.ellipse(-10, -1, 7.5, 4.5, -0.25, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = lineTint;
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.moveTo(-6, -2);
+        c.quadraticCurveTo(-12, -4, -17, -1);
+        c.moveTo(-5, 2);
+        c.quadraticCurveTo(-10, 2, -14, 4);
+        c.stroke();
+        c.restore();
+      }
+
+      function drawLegacyHaloOn(c, x, y, time) {
+        c.save();
+        c.translate(x, y + Math.sin(time * 3.8) * 1.8);
+        const glow = c.createRadialGradient(0, 0, 2, 0, 0, 22);
+        glow.addColorStop(0, "rgba(255, 225, 110, 0.55)");
+        glow.addColorStop(1, "rgba(255, 225, 110, 0)");
+        c.fillStyle = glow;
+        c.beginPath();
+        c.arc(0, 0, 22, 0, Math.PI * 2);
+        c.fill();
+
+        c.strokeStyle = "#8a5a07";
+        c.lineWidth = 6.2;
+        c.beginPath();
+        c.ellipse(0, 0, 13.5, 4.3, -0.06, 0, Math.PI * 2);
+        c.stroke();
+
+        c.strokeStyle = "#ffdf6b";
+        c.lineWidth = 3.6;
+        c.beginPath();
+        c.ellipse(0, 0, 13.5, 4.3, -0.06, 0, Math.PI * 2);
+        c.stroke();
+
+        c.strokeStyle = "#fff9cf";
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.ellipse(-1.2, -0.6, 10, 2.7, -0.06, Math.PI * 1.05, Math.PI * 1.85);
+        c.stroke();
+        c.restore();
+      }
+
+      function drawDogEye(c, x, y, outline, surprised, blinking, lightRim) {
+        c.save();
+        c.translate(x, y);
+        if (surprised) {
+          c.fillStyle = "#ffffff";
+          c.strokeStyle = outline;
+          c.lineWidth = 2;
+          c.beginPath();
+          c.arc(0, 0, 4.8, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+          c.fillStyle = "#1d1513";
+          c.beginPath();
+          c.arc(1.1, 0, 2.4, 0, Math.PI * 2);
+          c.fill();
+        } else if (blinking) {
+          c.strokeStyle = lightRim ? "#e8e3e6" : outline;
+          c.lineWidth = 2.4;
+          c.lineCap = "round";
+          c.beginPath();
+          c.arc(0, 0.5, 3.4, Math.PI * 0.15, Math.PI * 0.85);
+          c.stroke();
+        } else {
+          if (lightRim) {
+            c.fillStyle = "#2b2f38";
+            c.beginPath();
+            c.arc(0, 0, 4.6, 0, Math.PI * 2);
+            c.fill();
+          }
+          c.fillStyle = "#171212";
+          c.beginPath();
+          c.ellipse(0, 0, 3.6, 4.1, 0, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = "#ffffff";
+          c.beginPath();
+          c.arc(-1.1, -1.5, 1.55, 0, Math.PI * 2);
+          c.fill();
+          c.beginPath();
+          c.arc(1.0, 1.1, 0.72, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.restore();
+      }
+
+      // ---------- Rainbow Trout Sprite ----------
+      function drawTrout(c, finAngle, tailWag, flapBoost, time, blinking, surprised, isDown) {
+        c.save();
+        const wag = tailWag * (1.7 + flapBoost * 1.3);
+        const outline = "#1e3b3f";
+
+        // Soft drop silhouette outline/glow so Trout reads crisply against both sky and trees
+        c.save();
+        c.translate(-22, 0);
+        c.rotate(wag);
+        // Animated forked caudal (tail) fin
+        const tailGrad = c.createLinearGradient(-16, 0, 2, 0);
+        tailGrad.addColorStop(0, "#6faea8");
+        tailGrad.addColorStop(0.5, "#9ecbc6");
+        tailGrad.addColorStop(1, "#4c8f8a");
+        c.fillStyle = tailGrad;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.1;
+        c.lineJoin = "round";
+        c.beginPath();
+        c.moveTo(2, -5);
+        c.quadraticCurveTo(-8, -11, -16, -15);
+        c.quadraticCurveTo(-11, -1, -12, 0);
+        c.quadraticCurveTo(-11, 1, -16, 15);
+        c.quadraticCurveTo(-8, 11, 2, 5);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        // Delicate speckles on tail fin
+        c.fillStyle = "#26474a";
+        [[-7, -6], [-10, -9], [-6, 4], [-10, 8], [-8, 0]].forEach(([sx, sy]) => {
+          c.beginPath();
+          c.arc(sx, sy, 1.15, 0, Math.PI * 2);
+          c.fill();
+        });
+        c.restore();
+
+        // Dorsal fin (olive-teal with tiny dark speckles)
+        c.fillStyle = "#539b94";
+        c.strokeStyle = outline;
+        c.lineWidth = 1.9;
+        c.beginPath();
+        c.moveTo(-7, -10);
+        c.quadraticCurveTo(-2, -21, 5, -18);
+        c.quadraticCurveTo(8, -13, 6, -9);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        // Cute small adipose fin near the tail
+        c.fillStyle = "#488e88";
+        c.beginPath();
+        c.ellipse(-15, -7.5, 3.2, 2, -0.35, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+
+        // Pelvic & anal fins beneath belly
+        c.fillStyle = "#b8d5d3";
+        c.strokeStyle = outline;
+        c.lineWidth = 1.7;
+        c.beginPath();
+        c.moveTo(-12, 8);
+        c.lineTo(-16, 15);
+        c.lineTo(-7, 10);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        c.beginPath();
+        c.moveTo(2, 9.5);
+        c.lineTo(-2, 16);
+        c.lineTo(7, 10.5);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        // Main streamlined Rainbow Trout body (iridescent olive-teal dorsal -> silvery pearl belly)
+        const bodyGrad = c.createLinearGradient(0, -14, 0, 14);
+        bodyGrad.addColorStop(0, "#2d7c76");
+        bodyGrad.addColorStop(0.32, "#4aa8a0");
+        bodyGrad.addColorStop(0.54, "#cbe8e8");
+        bodyGrad.addColorStop(0.82, "#edf8f8");
+        bodyGrad.addColorStop(1, "#bdd9db");
+        c.fillStyle = bodyGrad;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.moveTo(24, 1);
+        c.quadraticCurveTo(18, -13, -1, -13);
+        c.quadraticCurveTo(-18, -12, -23, -1);
+        c.quadraticCurveTo(-18, 12, -1, 13);
+        c.quadraticCurveTo(18, 13, 24, 1);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        // Signature shimmering rose-pink Rainbow Trout lateral stripe!
+        c.save();
+        c.beginPath();
+        c.moveTo(24, 1);
+        c.quadraticCurveTo(18, -13, -1, -13);
+        c.quadraticCurveTo(-18, -12, -23, -1);
+        c.quadraticCurveTo(-18, 12, -1, 13);
+        c.quadraticCurveTo(18, 13, 24, 1);
+        c.closePath();
+        c.clip();
+
+        const stripeGrad = c.createLinearGradient(-22, 0, 22, 0);
+        stripeGrad.addColorStop(0, "rgba(232, 118, 148, 0.72)");
+        stripeGrad.addColorStop(0.5, "rgba(244, 148, 174, 0.9)");
+        stripeGrad.addColorStop(1, "rgba(238, 126, 158, 0.65)");
+        c.fillStyle = stripeGrad;
+        c.beginPath();
+        c.ellipse(1, 0.5, 23, 3.8, -0.02, 0, Math.PI * 2);
+        c.fill();
+
+        // Subtle dark spots scattered along the upper back
+        c.fillStyle = "rgba(24, 52, 56, 0.85)";
+        [
+          [-16, -5, 1.3], [-11, -7, 1.5], [-6, -4, 1.3], [-2, -8, 1.4],
+          [3, -5.5, 1.3], [7, -8, 1.2], [11, -4.5, 1.3], [-14, -2, 1.1],
+          [-8, -1.5, 1.0], [1, -2.2, 1.1], [6, -1.8, 1.0]
+        ].forEach(([sx, sy, sr]) => {
+          c.beginPath();
+          c.arc(sx, sy, sr, 0, Math.PI * 2);
+          c.fill();
+        });
+        c.restore();
+
+        // Curved gill plate (operculum) with faint rosy blush
+        c.strokeStyle = "#2b595e";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(13, 1.5, 8.2, Math.PI * 0.62, Math.PI * 1.36);
+        c.stroke();
+
+        // Fluttering pectoral fin reacting to flap angle
+        c.save();
+        c.translate(5, 4);
+        c.rotate(finAngle * 0.95 + 0.12);
+        const pecGrad = c.createLinearGradient(0, 0, -11, 7);
+        pecGrad.addColorStop(0, "#d7eeee");
+        pecGrad.addColorStop(1, "#7cc2bc");
+        c.fillStyle = pecGrad;
+        c.strokeStyle = outline;
+        c.lineWidth = 1.7;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.quadraticCurveTo(-7, 2, -11, 8);
+        c.quadraticCurveTo(-4, 9, 1, 3);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        // Cute smiling mouth
+        c.strokeStyle = outline;
+        c.lineWidth = 1.9;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(23.5, 1.5);
+        c.quadraticCurveTo(20, 4.2, 16.8, 3.2);
+        c.stroke();
+
+        // Expressive bright eye (blinking / surprised / X when down)
+        const ex = 15.2;
+        const ey = -3.4;
+        if (isDown) {
+          c.strokeStyle = "#1d2c30";
+          c.lineWidth = 2;
+          c.beginPath();
+          c.moveTo(ex - 2.4, ey - 2.4);
+          c.lineTo(ex + 2.4, ey + 2.4);
+          c.moveTo(ex + 2.4, ey - 2.4);
+          c.lineTo(ex - 2.4, ey + 2.4);
+          c.stroke();
+        } else if (blinking) {
+          c.strokeStyle = "#1d2c30";
+          c.lineWidth = 2.2;
+          c.beginPath();
+          c.moveTo(ex - 3, ey);
+          c.quadraticCurveTo(ex, ey + 2, ex + 3, ey);
+          c.stroke();
+        } else {
+          const er = surprised ? 4.4 : 3.7;
+          c.fillStyle = "#f2fbfb";
+          c.strokeStyle = "#1d2c30";
+          c.lineWidth = 1.5;
+          c.beginPath();
+          c.arc(ex, ey, er, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+
+          c.fillStyle = "#162428";
+          c.beginPath();
+          c.arc(ex + 0.8, ey - 0.1, surprised ? 2.1 : 2.3, 0, Math.PI * 2);
+          c.fill();
+
+          c.fillStyle = "#ffffff";
+          c.beginPath();
+          c.arc(ex + 1.4, ey - 1.2, 1.1, 0, Math.PI * 2);
+          c.fill();
+        }
+
+        // Subtle sunny sheen highlight across dorsal edge
+        c.strokeStyle = "rgba(255, 255, 255, 0.45)";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(-10, -9.5);
+        c.quadraticCurveTo(2, -11.5, 13, -8.5);
+        c.stroke();
+
+        c.restore();
+      }
+
+      // ---------- Articulated Sprites for All Characters ----------
+      function drawDogSprite(c, dog, x, y, angle, time, opts) {
+        const isPreview = Boolean(opts && opts.preview);
+        const wingPhase = isPreview ? time * 9.5 + dog.name.length : player.wingPhase;
+        const flapBoost = isPreview ? 0.12 : player.flapBoost;
+        const earBase = isPreview ? 0 : player.earAngle;
+        const tagSwing = isPreview ? Math.sin(time * 4) * 0.12 : player.tagSwing;
+        const blinking = isPreview ? Math.sin(time * 1.1 + dog.name.charCodeAt(0)) > 0.96 : player.blinking;
+        const surprised = !isPreview && player.expression === "surprised";
+        const isDown = !isPreview && (state === "dying" || state === "gameover");
+
+        const wingAngle = isDown
+          ? 0.5
+          : Math.sin(wingPhase) * (0.46 + flapBoost * 0.44) - 0.12;
+        const earFlap = earBase + Math.sin(time * (isPreview ? 4.5 : state === "playing" ? 11 : 5)) * 0.08;
+        const tailWag = Math.sin(time * (isPreview ? 6 : state === "playing" ? 18 : 7)) * 0.16;
+        const scale = isPreview ? (opts.scale || 1.2) : dog.scale;
+
+        c.save();
+        c.translate(x, y);
+        c.rotate(angle);
+        c.scale(scale, scale);
+
+        if (dog.id === "maya") {
+          drawMaya(c, wingAngle, earFlap, tailWag, wingPhase, time, blinking, surprised, isDown);
+        } else if (dog.id === "rosie") {
+          drawRosie(c, wingAngle, earFlap, tailWag, wingPhase, time, blinking, surprised, isDown);
+        } else if (dog.id === "winston") {
+          drawWinston(c, wingAngle, earFlap, tailWag, wingPhase, time, blinking, surprised, isDown);
+        } else if (dog.id === "trout") {
+          drawTrout(c, wingAngle, tailWag, flapBoost, time, blinking, surprised, isDown);
+        } else if (dog.id === "tucker") {
+          drawTucker(c, wingAngle, earFlap, tailWag, wingPhase, time, blinking, surprised, isDown);
+        } else {
+          drawMinnie(c, wingAngle, earFlap, tailWag, tagSwing, wingPhase, time, blinking, surprised, isDown);
+        }
+
+        if (dog.legacy) {
+          drawLegacyHaloOn(c, 8, -32, time);
+        }
+
+        if (isDown) {
+          for (let i = 0; i < 3; i++) {
+            const sa = time * 5.2 + (i * Math.PI * 2) / 3;
+            const sx = 8 + Math.cos(sa) * 16;
+            const sy = -28 + Math.sin(sa) * 5;
+            drawMiniStarOn(c, sx, sy, 4.5, "#ffe26a", "#463125");
+          }
+        }
+
+        c.restore();
+      }
+
+      // 1. MAYA — Black curly-coated poodle/doodle with long feathery upward-curled tail
+      function drawMaya(c, wingAngle, earFlap, tailWag, wingPhase, time, blinking, surprised, isDown) {
+        const outline = "#161419";
+        const coat = "#282830";
+        const coatDark = "#1d1d24";
+        const highlight = "#4a4f5e";
+
+        c.save();
+        c.translate(-14, 14);
+        c.rotate(Math.sin(wingPhase + 1.2) * 0.25 + 0.35);
+        c.fillStyle = coatDark;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.ellipse(0, 4, 6.2, 4.3, 0.2, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        // Long feathery upward-sweeping black tail
+        c.save();
+        c.translate(-19, -2);
+        c.rotate(tailWag - 0.12);
+        c.strokeStyle = outline;
+        c.lineWidth = 3.2;
+        c.fillStyle = coat;
+        c.beginPath();
+        c.moveTo(0, 2);
+        c.bezierCurveTo(-13, -1, -18, -14, -12, -26);
+        c.bezierCurveTo(-5, -24, -1, -18, 2, -22);
+        c.bezierCurveTo(6, -15, 3, -9, 6, -12);
+        c.bezierCurveTo(5, -4, 0, -1, 0, 2);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.strokeStyle = highlight;
+        c.lineWidth = 1.6;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(-7, -3);
+        c.quadraticCurveTo(-14, -12, -10, -22);
+        c.moveTo(-3, -6);
+        c.quadraticCurveTo(-8, -13, -4, -20);
+        c.stroke();
+        c.restore();
+
+        // Back ear
+        c.save();
+        c.translate(8, -11);
+        c.rotate(earFlap * 0.8 + 0.32);
+        c.fillStyle = coatDark;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.ellipse(-6, 8, 7, 13, 0.35, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        const bodyPuffs = [
+          [-15, -2, 9.2],
+          [-6, -9, 10.2],
+          [5, -8, 9.8],
+          [-15, 6, 8.8],
+          [-5, 9, 9.6],
+          [6, 8, 8.8]
+        ];
+        drawFluffyPuffOn(c, -4, 1, bodyPuffs, 13, coat, outline, 4.4);
+
+        c.strokeStyle = highlight;
+        c.lineWidth = 1.7;
+        c.lineCap = "round";
+        c.beginPath();
+        c.arc(-9, -4, 4.4, Math.PI * 1.1, Math.PI * 1.85);
+        c.stroke();
+        c.beginPath();
+        c.arc(-1, 2, 4.0, Math.PI * 0.15, Math.PI * 0.9);
+        c.stroke();
+        c.beginPath();
+        c.arc(-11, 5, 3.8, Math.PI * 0.1, Math.PI * 0.85);
+        c.stroke();
+
+        drawPuppyWingOn(c, wingAngle, outline, "#f5f8ff", "#d1eaff", "#7ba6c7");
+
+        c.save();
+        c.translate(4, 15);
+        c.rotate(-Math.sin(wingPhase) * 0.22 + 0.15);
+        c.fillStyle = coat;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.ellipse(2, 1, 6, 4.3, 0.1, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        // Dark curly muzzle
+        c.save();
+        c.translate(21, -2);
+        c.fillStyle = "#30323c";
+        c.strokeStyle = outline;
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.moveTo(-4, -6);
+        c.quadraticCurveTo(8, -7, 11.5, -1.5);
+        c.quadraticCurveTo(12, 4.5, 6.2, 5.5);
+        c.quadraticCurveTo(-2, 6.2, -4, 3);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        const tongueLen = isDown ? 6.2 : 4.0 + Math.sin(time * 12) * 0.6;
+        c.fillStyle = "#ff7aa2";
+        c.strokeStyle = outline;
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(5.5, 4.2);
+        c.quadraticCurveTo(8.5, 4.5, 8.8, 4.2 + tongueLen);
+        c.quadraticCurveTo(6.2, 5.6 + tongueLen, 4.2, 4.6);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        c.fillStyle = "#111014";
+        c.beginPath();
+        c.ellipse(10.6, -1.6, 3.8, 3.1, -0.1, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#e8f2ff";
+        c.beginPath();
+        c.arc(9.8, -2.7, 1.25, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        // Teal collar
+        c.save();
+        c.strokeStyle = outline;
+        c.lineWidth = 6;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(4, 8);
+        c.quadraticCurveTo(10, 11, 14, 4);
+        c.stroke();
+        c.strokeStyle = "#2eb8ac";
+        c.lineWidth = 3.2;
+        c.beginPath();
+        c.moveTo(4, 8);
+        c.quadraticCurveTo(10, 11, 14, 4);
+        c.stroke();
+        c.restore();
+
+        const headPuffs = [
+          [-2, -13, 8.0],
+          [5, -16, 8.2],
+          [12, -13, 7.4],
+          [16, -9, 5.8],
+          [0, -7, 7.4]
+        ];
+        drawFluffyPuffOn(c, 9, -8, headPuffs, 10.2, coat, outline, 4.4);
+        c.strokeStyle = highlight;
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.arc(10, -16, 4.2, Math.PI * 1.1, Math.PI * 1.85);
+        c.stroke();
+
+        drawDogEye(c, 15.5, -6.5, outline, surprised, blinking, true);
+
+        c.save();
+        c.translate(5.5, -10);
+        c.rotate(earFlap + 0.14);
+        const earPuffs = [
+          [-2, 4, 6.0],
+          [-5, 10, 6.4],
+          [-8, 16, 5.8],
+          [-1, 13, 5.2]
+        ];
+        drawFluffyPuffOn(c, -4, 10, earPuffs, 5.4, coat, outline, 4.1);
+        c.strokeStyle = highlight;
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(-2, 5);
+        c.quadraticCurveTo(-7, 10, -5, 15);
+        c.stroke();
+        c.restore();
+      }
+
+      // 2. ROSIE — Warm honey-brown dog with tall pointy ears & curved-up tail
+      function drawRosie(c, wingAngle, earFlap, tailWag, wingPhase, time, blinking, surprised, isDown) {
+        const outline = "#462d1b";
+        const coat = "#c88240";
+        const coatLight = "#e3a464";
+        const coatDark = "#9f6028";
+        const earInner = "#e8ad82";
+
+        c.save();
+        c.translate(-14, 14);
+        c.rotate(Math.sin(wingPhase + 1.2) * 0.25 + 0.35);
+        c.fillStyle = coatDark;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.ellipse(0, 4, 6.6, 4.2, 0.2, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        c.save();
+        c.translate(-19, -2);
+        c.rotate(tailWag - 0.12);
+        c.fillStyle = coat;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.6;
+        c.beginPath();
+        c.moveTo(0, 3);
+        c.quadraticCurveTo(-17, -2, -16, -18);
+        c.quadraticCurveTo(-13, -24, -8, -19);
+        c.quadraticCurveTo(-7, -7, 2, -2);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.strokeStyle = coatLight;
+        c.lineWidth = 2;
+        c.lineCap = "round";
+        c.beginPath();
+        c.quadraticCurveTo(-13, -4, -12, -16);
+        c.stroke();
+        c.restore();
+
+        c.save();
+        c.fillStyle = coat;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.8;
+        c.beginPath();
+        c.ellipse(-3, 2, 19.5, 13, -0.06, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.fillStyle = coatLight;
+        c.beginPath();
+        c.ellipse(1, 7.5, 13, 6.2, -0.1, 0, Math.PI);
+        c.fill();
+        c.restore();
+
+        c.save();
+        c.translate(15, -14);
+        c.rotate(0.28 + earFlap * 0.45);
+        c.fillStyle = coatDark;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.moveTo(-6, 5);
+        c.lineTo(1, -15);
+        c.lineTo(8, 3);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        drawPuppyWingOn(c, wingAngle, outline, "#fffaf2", "#ffe7cc", "#c99766");
+
+        c.save();
+        c.translate(5, 15);
+        c.rotate(-Math.sin(wingPhase) * 0.22 + 0.15);
+        c.fillStyle = coat;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.3;
+        c.beginPath();
+        c.ellipse(2, 1, 6.4, 4.3, 0.1, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        // Soft dusty-pink collar
+        c.save();
+        c.strokeStyle = outline;
+        c.lineWidth = 6.2;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(5, 8);
+        c.quadraticCurveTo(11, 11, 15, 4);
+        c.stroke();
+        c.strokeStyle = "#e39eb4";
+        c.lineWidth = 3.4;
+        c.beginPath();
+        c.moveTo(5, 8);
+        c.quadraticCurveTo(11, 11, 15, 4);
+        c.stroke();
+        c.restore();
+
+        c.save();
+        c.fillStyle = coat;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.8;
+        c.beginPath();
+        c.ellipse(11, -7, 13, 11.5, -0.08, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.fillStyle = coatLight;
+        c.beginPath();
+        c.ellipse(12, -13, 7, 3.2, -0.1, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        c.save();
+        c.translate(22, -2);
+        c.fillStyle = coatLight;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(-4, -6);
+        c.quadraticCurveTo(8, -6.5, 13, -1.8);
+        c.quadraticCurveTo(13.5, 4.8, 6.5, 5.8);
+        c.quadraticCurveTo(-2, 6.2, -4, 3);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        const tongueLen = isDown ? 6.2 : 4.2 + Math.sin(time * 12) * 0.6;
+        c.fillStyle = "#ff7aa2";
+        c.strokeStyle = outline;
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(5.8, 4.2);
+        c.quadraticCurveTo(9, 4.6, 9.2, 4.2 + tongueLen);
+        c.quadraticCurveTo(6.4, 5.7 + tongueLen, 4.4, 4.6);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        c.strokeStyle = outline;
+        c.lineWidth = 1.9;
+        c.beginPath();
+        c.moveTo(10.5, 1.5);
+        c.quadraticCurveTo(6, 5.4, 0.5, 3.6);
+        c.stroke();
+
+        c.fillStyle = "#261b18";
+        c.beginPath();
+        c.ellipse(12.2, -1.6, 4.0, 3.2, -0.1, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(11.3, -2.7, 1.2, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        drawDogEye(c, 16.5, -6.5, outline, surprised, blinking, false);
+
+        // Tall foreground pointy ear
+        c.save();
+        c.translate(6.5, -13.5);
+        c.rotate(-0.18 + earFlap * 0.55);
+        c.fillStyle = coat;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.6;
+        c.beginPath();
+        c.moveTo(-7.2, 5.5);
+        c.lineTo(-1, -18.5);
+        c.lineTo(7.4, 4);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.fillStyle = earInner;
+        c.beginPath();
+        c.moveTo(-3.6, 3.8);
+        c.lineTo(-0.8, -12.5);
+        c.lineTo(3.8, 3);
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
+
+      // 3. WINSTON — Big fluffy cream-white Standard Poodle with warm apricot/tan patches & royal blue collar
+      function drawWinston(c, wingAngle, earFlap, tailWag, wingPhase, time, blinking, surprised, isDown) {
+        const outline = "#463125";
+        const coatWhite = "#fffdf8";
+        const coatShade = "#eae0d2";
+        const apricot = "#c9a07c";
+        const apricotLight = "#d9b797";
+
+        c.save();
+        c.translate(-14, 15);
+        c.rotate(Math.sin(wingPhase + 1.2) * 0.25 + 0.35);
+        c.fillStyle = coatShade;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.3;
+        c.beginPath();
+        c.ellipse(0, 4, 6.8, 4.6, 0.2, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        c.save();
+        c.translate(-22, -2);
+        c.rotate(tailWag - 0.16);
+        const tailPuffs = [
+          [-5, -2, 6.2],
+          [-11, -4, 5.8],
+          [-16, -5, 5.0],
+          [-9, 2, 5.4]
+        ];
+        drawFluffyPuffOn(c, -6, -2, tailPuffs, 5.6, coatWhite, outline, 4.2);
+        c.restore();
+
+        c.save();
+        c.translate(8, -12);
+        c.rotate(earFlap * 0.8 + 0.32);
+        c.fillStyle = apricot;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.ellipse(-6, 9, 7.6, 13.5, 0.35, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        const bodyPuffs = [
+          [-16, -3, 9.8],
+          [-6, -10, 10.8],
+          [5, -9, 10.4],
+          [-16, 6, 9.4],
+          [-5, 9, 10.4],
+          [6, 8, 9.4]
+        ];
+        drawFluffyPuffOn(c, -4, 1, bodyPuffs, 14.2, coatWhite, outline, 4.6);
+
+        // Signature warm tan/apricot flank patch
+        c.save();
+        c.fillStyle = apricot;
+        c.beginPath();
+        c.ellipse(-10, 0, 8.2, 6.8, -0.35, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = apricotLight;
+        c.beginPath();
+        c.ellipse(-11, -2, 4.5, 3.2, -0.3, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        c.fillStyle = coatShade;
+        c.beginPath();
+        c.ellipse(-4, 10, 14, 5.2, -0.05, 0, Math.PI);
+        c.fill();
+
+        drawPuppyWingOn(c, wingAngle, outline, "#ffffff", "#dbeaff", "#7ba0cc");
+
+        c.save();
+        c.translate(4, 15.5);
+        c.rotate(-Math.sin(wingPhase) * 0.22 + 0.15);
+        c.fillStyle = coatWhite;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.3;
+        c.beginPath();
+        c.ellipse(2, 1, 6.5, 4.6, 0.1, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        // Royal blue collar
+        c.save();
+        c.strokeStyle = outline;
+        c.lineWidth = 6.6;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(4, 8.5);
+        c.quadraticCurveTo(10, 11.5, 14.5, 4.5);
+        c.stroke();
+        c.strokeStyle = "#3472d4";
+        c.lineWidth = 3.8;
+        c.beginPath();
+        c.moveTo(4, 8.5);
+        c.quadraticCurveTo(10, 11.5, 14.5, 4.5);
+        c.stroke();
+        c.restore();
+
+        // Noble longer standard-poodle snout
+        c.save();
+        c.translate(21.5, -2.5);
+        c.fillStyle = "#faf3ea";
+        c.strokeStyle = outline;
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.moveTo(-4, -6.2);
+        c.quadraticCurveTo(9, -6.6, 13.8, -1.2);
+        c.quadraticCurveTo(14.2, 5.2, 7.5, 6.0);
+        c.quadraticCurveTo(-2, 6.4, -4, 3.2);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        const tongueLen = isDown ? 6.5 : 4.5 + Math.sin(time * 12) * 0.7;
+        c.fillStyle = "#ff7aa2";
+        c.strokeStyle = outline;
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(6.2, 4.4);
+        c.quadraticCurveTo(9.8, 4.8, 10.0, 4.4 + tongueLen);
+        c.quadraticCurveTo(7.0, 6.0 + tongueLen, 4.6, 4.8);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        c.strokeStyle = outline;
+        c.lineWidth = 1.9;
+        c.beginPath();
+        c.moveTo(11.4, 1.5);
+        c.quadraticCurveTo(6.8, 5.6, 0.8, 3.8);
+        c.stroke();
+
+        c.fillStyle = "#3a2926";
+        c.beginPath();
+        c.ellipse(12.8, -1.5, 4.3, 3.5, -0.1, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(11.8, -2.7, 1.35, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        const headPuffs = [
+          [-2, -14, 8.6],
+          [5, -17.5, 9.0],
+          [12, -14, 8.0],
+          [16, -9, 6.2],
+          [0, -7, 7.6]
+        ];
+        drawFluffyPuffOn(c, 9, -8.5, headPuffs, 10.6, coatWhite, outline, 4.4);
+
+        c.fillStyle = "rgba(201, 160, 124, 0.65)";
+        c.beginPath();
+        c.ellipse(14.8, -6.5, 5.6, 5.0, -0.2, 0, Math.PI * 2);
+        c.fill();
+
+        drawDogEye(c, 15.8, -6.8, outline, surprised, blinking, false);
+
+        c.save();
+        c.translate(5.5, -10.5);
+        c.rotate(earFlap + 0.12);
+        const earPuffs = [
+          [-2, 4, 6.5],
+          [-5, 11, 6.9],
+          [-8, 17, 6.3],
+          [-1, 15, 5.6],
+          [-4, 22, 5.2]
+        ];
+        drawFluffyPuffOn(c, -4, 11, earPuffs, 5.8, apricot, outline, 4.1);
+        c.strokeStyle = "#b0845f";
+        c.lineWidth = 1.6;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(-2, 5);
+        c.quadraticCurveTo(-7, 11, -5, 18);
+        c.stroke();
+        c.restore();
+      }
+
+      // 4. TUCKER (Legacy) — Sweet scruffy warm-cream wavy dog with wispy feathered ears/tail & blue-green collar
+      function drawTucker(c, wingAngle, earFlap, tailWag, wingPhase, time, blinking, surprised, isDown) {
+        const outline = "#4a3828";
+        const coat = "#f7eedb";
+        const coatWarm = "#e8d7b9";
+        const coatHighlight = "#fffbf2";
+
+        c.save();
+        c.translate(-14, 14);
+        c.rotate(Math.sin(wingPhase + 1.2) * 0.25 + 0.35);
+        c.fillStyle = coatWarm;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.ellipse(0, 4, 6.2, 4.2, 0.2, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        c.save();
+        c.translate(-20, -1);
+        c.rotate(tailWag - 0.15);
+        c.fillStyle = coat;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(0, 3);
+        c.quadraticCurveTo(-15, 0, -18, -14);
+        c.quadraticCurveTo(-12, -16, -9, -10);
+        c.quadraticCurveTo(-7, -19, -2, -13);
+        c.quadraticCurveTo(-1, -4, 3, -1);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        const bodyPuffs = [
+          [-16, -2, 8.8],
+          [-7, -8, 10.2],
+          [5, -7, 9.6],
+          [-14, 6, 8.6],
+          [-4, 9, 9.8],
+          [6, 7, 8.6]
+        ];
+        drawFluffyPuffOn(c, -4, 1.5, bodyPuffs, 12.8, coat, outline, 4.4);
+
+        c.strokeStyle = "#d9c4a1";
+        c.lineWidth = 1.7;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(-12, -3);
+        c.quadraticCurveTo(-7, 1, -2, -3);
+        c.moveTo(-9, 5);
+        c.quadraticCurveTo(-3, 9, 2, 4);
+        c.stroke();
+
+        drawPuppyWingOn(c, wingAngle, outline, "#fffdf7", "#fff1c7", "#cfa855");
+
+        c.save();
+        c.translate(4, 14.5);
+        c.rotate(-Math.sin(wingPhase) * 0.22 + 0.15);
+        c.fillStyle = coat;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.ellipse(2, 1, 6.0, 4.2, 0.1, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        // Blue/green collar
+        c.save();
+        c.strokeStyle = outline;
+        c.lineWidth = 6.2;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(4, 8);
+        c.quadraticCurveTo(10, 11, 14, 4);
+        c.stroke();
+        c.strokeStyle = "#487f7c";
+        c.lineWidth = 3.4;
+        c.beginPath();
+        c.moveTo(4, 8);
+        c.quadraticCurveTo(10, 11, 14, 4);
+        c.stroke();
+        c.strokeStyle = "#9cd984";
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(7.5, 9);
+        c.lineTo(10, 8.8);
+        c.stroke();
+        c.restore();
+
+        // Scruffy wavy muzzle/beard
+        c.save();
+        c.translate(20, -2);
+        const muzzlePuffs = [
+          [-2, -4, 6.0],
+          [5, -3, 6.2],
+          [8, 2, 5.4],
+          [2, 5, 5.6],
+          [-2, 3, 5.4]
+        ];
+        drawFluffyPuffOn(c, 2, 0.5, muzzlePuffs, 5.4, coatHighlight, outline, 3.8);
+
+        c.fillStyle = "#2b2220";
+        c.beginPath();
+        c.ellipse(10.0, -1.2, 3.6, 2.9, -0.1, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(9.2, -2.3, 1.15, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        const headPuffs = [
+          [-3, -12, 7.6],
+          [5, -14.5, 8.2],
+          [12, -12, 7.4],
+          [15, -8, 5.8],
+          [0, -7, 7.2]
+        ];
+        drawFluffyPuffOn(c, 8.5, -8, headPuffs, 9.8, coat, outline, 4.3);
+
+        c.save();
+        c.translate(15, -12);
+        c.rotate(-0.45 + earFlap * 0.5);
+        c.fillStyle = coatWarm;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.0;
+        c.beginPath();
+        c.ellipse(3, 3, 8.5, 4.8, 0.3, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        drawDogEye(c, 15.2, -6.4, outline, surprised, blinking, false);
+
+        c.save();
+        c.translate(5, -10.5);
+        c.rotate(earFlap * 0.8 + 0.42);
+        const earPuffs = [
+          [-4, 1, 5.8],
+          [-9, 5, 5.6],
+          [-12, 10, 5.0],
+          [-5, 9, 4.8]
+        ];
+        drawFluffyPuffOn(c, -6, 5, earPuffs, 4.8, coat, outline, 3.9);
+        c.strokeStyle = "#d9c4a1";
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(-4, 2);
+        c.quadraticCurveTo(-9, 6, -10, 10);
+        c.stroke();
+        c.restore();
+      }
+
+      // 5. MINNIE (Legacy) — Tiny white curly-coated toy poodle with pink bow & heart collar tag
+      function drawMinnie(c, wingAngle, earFlap, tailWag, tagSwing, wingPhase, time, blinking, surprised, isDown) {
+        const outline = "#463125";
+        const coatWhite = "#ffffff";
+        const coatShadow = "#ebe4dc";
+
+        c.save();
+        c.translate(-14, 14);
+        c.rotate(Math.sin(wingPhase + 1.2) * 0.25 + 0.35);
+        c.fillStyle = coatShadow;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.ellipse(0, 4, 6.5, 4.5, 0.2, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        c.save();
+        c.translate(-23, -3);
+        c.rotate(tailWag - 0.2);
+        drawFluffyPuffOn(
+          c,
+          -5,
+          -4,
+          [
+            [-4, -2, 6.2],
+            [2, -4, 6],
+            [3, 3, 5.5],
+            [-3, 4, 5.5]
+          ],
+          6.5,
+          coatWhite,
+          outline,
+          4.4
+        );
+        c.restore();
+
+        c.save();
+        c.translate(8, -11);
+        c.rotate(earFlap * 0.8 + 0.35);
+        c.fillStyle = coatShadow;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.ellipse(-6, 8, 7, 13, 0.35, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        const bodyPuffs = [
+          [-15, -3, 9.5],
+          [-6, -9, 10.5],
+          [5, -8, 10],
+          [-15, 6, 9],
+          [-5, 9, 10],
+          [6, 8, 9]
+        ];
+        drawFluffyPuffOn(c, -4, 1, bodyPuffs, 13.5, coatWhite, outline, 4.8);
+
+        c.fillStyle = coatShadow;
+        c.beginPath();
+        c.ellipse(-5, 9, 14, 5.5, -0.05, 0, Math.PI);
+        c.fill();
+
+        c.strokeStyle = "#d9cfc5";
+        c.lineWidth = 1.6;
+        c.lineCap = "round";
+        c.beginPath();
+        c.arc(-10, -2, 4.2, Math.PI * 0.15, Math.PI * 0.95);
+        c.stroke();
+        c.beginPath();
+        c.arc(-1, 3, 4, Math.PI * 0.2, Math.PI * 1.0);
+        c.stroke();
+
+        drawPuppyWingOn(c, wingAngle, outline, "#ffffff", "#fff1c7", "#cfa855");
+
+        c.save();
+        c.translate(4, 15);
+        c.rotate(-Math.sin(wingPhase) * 0.22 + 0.15);
+        c.fillStyle = coatWhite;
+        c.strokeStyle = outline;
+        c.lineWidth = 2.3;
+        c.beginPath();
+        c.ellipse(2, 1, 6.2, 4.5, 0.1, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+
+        // Pink collar & heart ID tag
+        c.save();
+        c.strokeStyle = outline;
+        c.lineWidth = 6.5;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(4, 8);
+        c.quadraticCurveTo(10, 11, 14, 4);
+        c.stroke();
+        c.strokeStyle = "#f46d9a";
+        c.lineWidth = 3.5;
+        c.beginPath();
+        c.moveTo(4, 8);
+        c.quadraticCurveTo(10, 11, 14, 4);
+        c.stroke();
+
+        c.translate(12, 9);
+        c.rotate(tagSwing + Math.sin(time * 8) * 0.08);
+        c.fillStyle = "#ff5c94";
+        c.strokeStyle = outline;
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.moveTo(0, 8.2);
+        c.bezierCurveTo(-6.2, 4.2, -6.2, -1.2, 0, 1.5);
+        c.bezierCurveTo(6.2, -1.2, 6.2, 4.2, 0, 8.2);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.fillStyle = "#ffbfd6";
+        c.beginPath();
+        c.arc(-1.8, 2.3, 1.1, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        c.save();
+        c.translate(21, -2);
+        c.fillStyle = "#faf6f5";
+        c.strokeStyle = outline;
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.moveTo(-4, -6);
+        c.quadraticCurveTo(8, -6.5, 11.5, -1.2);
+        c.quadraticCurveTo(12, 4.8, 6.5, 5.5);
+        c.quadraticCurveTo(-2, 6.2, -4, 3);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        c.fillStyle = "rgba(128, 120, 130, 0.28)";
+        c.beginPath();
+        c.arc(3.5, -0.2, 1.4, 0, Math.PI * 2);
+        c.arc(6.5, 1.6, 1.1, 0, Math.PI * 2);
+        c.arc(1.8, 2.3, 1.2, 0, Math.PI * 2);
+        c.fill();
+
+        const tongueLen = isDown ? 6.5 : 4.2 + Math.sin(time * 12) * 0.7;
+        c.fillStyle = "#ff7aa2";
+        c.strokeStyle = outline;
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(5.5, 4.4);
+        c.quadraticCurveTo(8.5, 4.6, 8.8, 4.4 + tongueLen);
+        c.quadraticCurveTo(6.2, 5.8 + tongueLen, 4.2, 4.8);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        c.strokeStyle = outline;
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.moveTo(9.5, 1.5);
+        c.quadraticCurveTo(5.5, 5.2, 0.5, 3.6);
+        c.stroke();
+
+        c.fillStyle = "#2b2020";
+        c.beginPath();
+        c.ellipse(10.8, -1.6, 3.8, 3.1, -0.1, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(10.0, -2.7, 1.15, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        const headPuffs = [
+          [-2, -13, 8.2],
+          [5, -16, 8.5],
+          [12, -13, 7.6],
+          [16, -9, 6],
+          [0, -7, 7.5]
+        ];
+        drawFluffyPuffOn(c, 9, -8, headPuffs, 10.5, coatWhite, outline, 4.6);
+
+        c.fillStyle = "rgba(255, 148, 184, 0.35)";
+        c.beginPath();
+        c.ellipse(17, 1.2, 3.6, 2.1, 0, 0, Math.PI * 2);
+        c.fill();
+
+        drawDogEye(c, 15.5, -6.5, outline, surprised, blinking, false);
+
+        c.save();
+        c.translate(5.5, -10);
+        c.rotate(earFlap + 0.12);
+        const earPuffs = [
+          [-2, 4, 6.2],
+          [-5, 10, 6.6],
+          [-8, 16, 6.2],
+          [-1, 14, 5.4],
+          [-4, 21, 5.0]
+        ];
+        drawFluffyPuffOn(c, -4, 11, earPuffs, 5.5, coatWhite, outline, 4.3);
+        c.strokeStyle = "#dfd5cb";
+        c.lineWidth = 1.6;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(-2, 4);
+        c.quadraticCurveTo(-7, 10, -5, 17);
+        c.moveTo(-5, 6);
+        c.quadraticCurveTo(-10, 13, -7, 19);
+        c.stroke();
+
+        c.translate(1.5, -1);
+        c.rotate(-0.22);
+        c.fillStyle = "#ff6b9d";
+        c.strokeStyle = outline;
+        c.lineWidth = 1.7;
+        c.beginPath();
+        c.ellipse(-4.5, -1, 4.3, 3.0, -0.35, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.beginPath();
+        c.ellipse(4.5, -1, 4.3, 3.0, 0.35, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.fillStyle = "#ffd1e0";
+        c.beginPath();
+        c.arc(0, -0.8, 2.2, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+      }
+
+      // ---------- Environment (Troutbeck Creekside Valley) ----------
+      function drawSkyAndSun() {
+        const skyH = viewH - groundH;
+        const grad = ctx.createLinearGradient(0, 0, 0, skyH);
+        grad.addColorStop(0, rgbStr(atmo.skyTop));
+        grad.addColorStop(0.48, rgbStr(atmo.skyMid));
+        grad.addColorStop(0.82, rgbStr(atmo.skyLow));
+        grad.addColorStop(1, rgbStr(atmo.skyHor));
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, viewW, skyH + 2);
+
+        // Twinkling stars (Blue Ridge Dusk & Starlight Troutbeck)
+        if (atmo.starAlpha > 0.02) {
+          stars.forEach((st) => {
+            const tw = 0.55 + Math.sin(animTime * st.speed + st.phase) * 0.45;
+            ctx.fillStyle = `rgba(255, 252, 230, ${(tw * atmo.starAlpha).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(st.xFrac * viewW, st.yFrac * skyH, st.r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+
+        // Sun (smoothly sinks & fades into dusk)
+        if (atmo.sunAlpha > 0.02) {
+          const sunX = Math.max(62, viewW * 0.13);
+          const sunY = Math.max(48, skyH * atmo.sunYFrac);
+          const sunR = Math.min(40, Math.max(26, viewW * 0.052));
+
+          ctx.save();
+          ctx.globalAlpha = atmo.sunAlpha;
+          ctx.save();
+          ctx.translate(sunX, sunY);
+          ctx.rotate(animTime * 0.06);
+          for (let i = 0; i < 12; i++) {
+            ctx.rotate((Math.PI * 2) / 12);
+            ctx.fillStyle = rgbStr(atmo.sunGlow, 0.2);
+            ctx.beginPath();
+            ctx.moveTo(-6, -sunR * 1.15);
+            ctx.lineTo(0, -sunR * 1.8);
+            ctx.lineTo(6, -sunR * 1.15);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+
+          const glow = ctx.createRadialGradient(sunX, sunY, sunR * 0.5, sunX, sunY, sunR * 2.4);
+          glow.addColorStop(0, rgbStr(atmo.sunCol, 0.85));
+          glow.addColorStop(0.45, rgbStr(atmo.sunGlow, 0.28));
+          glow.addColorStop(1, rgbStr(atmo.sunGlow, 0));
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, sunR * 2.4, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = rgbStr(atmo.sunCol);
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255, 252, 234, 0.85)";
+          ctx.beginPath();
+          ctx.arc(sunX - sunR * 0.2, sunY - sunR * 0.2, sunR * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Peaceful glowing crescent moon (Dusk & Starlight Troutbeck)
+        if (atmo.moonAlpha > 0.02) {
+          const moonX = Math.min(viewW - 76, viewW * 0.83);
+          const moonY = Math.max(58, skyH * 0.14);
+          const moonR = Math.min(28, Math.max(20, viewW * 0.038));
+
+          ctx.save();
+          ctx.globalAlpha = atmo.moonAlpha;
+          const mGlow = ctx.createRadialGradient(moonX, moonY, moonR * 0.4, moonX, moonY, moonR * 2.8);
+          mGlow.addColorStop(0, "rgba(255, 248, 210, 0.55)");
+          mGlow.addColorStop(0.5, "rgba(205, 224, 255, 0.18)");
+          mGlow.addColorStop(1, "rgba(205, 224, 255, 0)");
+          ctx.fillStyle = mGlow;
+          ctx.beginPath();
+          ctx.arc(moonX, moonY, moonR * 2.8, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#fff7cf";
+          ctx.beginPath();
+          ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Carve crescent shadow using skyTop tone
+          ctx.fillStyle = rgbStr(atmo.skyTop);
+          ctx.beginPath();
+          ctx.arc(moonX + moonR * 0.42, moonY - moonR * 0.14, moonR * 0.86, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawCloud(x, y, s, alpha) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(s, s);
+        ctx.fillStyle = rgbStr(atmo.cloudCol, alpha * atmo.cloudAlpha);
+        ctx.beginPath();
+        ctx.arc(-28, 8, 22, 0, Math.PI * 2);
+        ctx.arc(0, -6, 30, 0, Math.PI * 2);
+        ctx.arc(30, 6, 23, 0, Math.PI * 2);
+        ctx.arc(10, 14, 22, 0, Math.PI * 2);
+        ctx.arc(-14, 14, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawValleyTree(x, baseY, tree) {
+        ctx.save();
+        ctx.translate(x, baseY);
+
+        if (tree.kind === "bare") {
+          // Spreading Shenandoah oak/sycamore silhouette like the bridge photo
+          ctx.strokeStyle = "#6c6256";
+          ctx.lineCap = "round";
+          ctx.lineWidth = Math.max(3, tree.w * 0.16);
+          ctx.beginPath();
+          ctx.moveTo(0, 6);
+          ctx.lineTo(0, -tree.h * 0.58);
+          ctx.stroke();
+
+          ctx.lineWidth = Math.max(2, tree.w * 0.09);
+          const branches = [
+            [-tree.w * 0.55, -tree.h * 0.88, -tree.w * 0.18, -tree.h * 0.45],
+            [tree.w * 0.58, -tree.h * 0.84, tree.w * 0.16, -tree.h * 0.48],
+            [-tree.w * 0.25, -tree.h * 1.0, -tree.w * 0.02, -tree.h * 0.54],
+            [tree.w * 0.26, -tree.h * 0.96, tree.w * 0.05, -tree.h * 0.55]
+          ];
+          branches.forEach(([tx, ty, cx, cy]) => {
+            ctx.beginPath();
+            ctx.moveTo(0, cy);
+            ctx.quadraticCurveTo(cx, cy - 8, tx, ty);
+            ctx.stroke();
+          });
+          ctx.restore();
+          return;
+        }
+
+        if (tree.kind === "cedar") {
+          ctx.fillStyle = "#5c4a38";
+          ctx.fillRect(-3, -tree.h * 0.28, 6, tree.h * 0.34);
+
+          const cedarColors = ["#3b6142", "#47704d", "#335539"];
+          ctx.fillStyle = cedarColors[tree.shade % cedarColors.length];
+          for (let tier = 0; tier < 3; tier++) {
+            const topY = -tree.h + tier * (tree.h * 0.2);
+            const botY = -tree.h * 0.42 + tier * (tree.h * 0.2);
+            const halfW = tree.w * (0.42 + tier * 0.16);
+            ctx.beginPath();
+            ctx.moveTo(0, topY);
+            ctx.lineTo(-halfW, botY);
+            ctx.lineTo(halfW, botY);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+          return;
+        }
+
+        // Lush leafy oak / black walnut tree like the sugar shack yard
+        ctx.fillStyle = "#625243";
+        ctx.fillRect(-tree.w * 0.11, -tree.h * 0.44, tree.w * 0.22, tree.h * 0.5);
+
+        const foliageColors =
+          tree.kind === "walnut"
+            ? ["#5f8a48", "#6d9a51", "#52793d"]
+            : ["#578742", "#68984e", "#4e7a3b"];
+        ctx.fillStyle = foliageColors[tree.shade % foliageColors.length];
+        ctx.beginPath();
+        ctx.arc(0, -tree.h * 0.72, tree.w * 0.52, 0, Math.PI * 2);
+        ctx.arc(-tree.w * 0.36, -tree.h * 0.58, tree.w * 0.38, 0, Math.PI * 2);
+        ctx.arc(tree.w * 0.38, -tree.h * 0.58, tree.w * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(182, 214, 130, 0.28)";
+        ctx.beginPath();
+        ctx.arc(-tree.w * 0.14, -tree.h * 0.82, tree.w * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawHills() {
+        const floorY = viewH - groundH;
+
+        // Distant Shenandoah Blue Ridge silhouette
+        ctx.fillStyle = rgbStr(atmo.hillFar);
+        ctx.beginPath();
+        ctx.moveTo(0, floorY);
+        const stepFar = 200;
+        const periodFar = stepFar * 2;
+        const startFar = -(hillOffsetFar % periodFar) - periodFar;
+        ctx.lineTo(startFar, floorY - 78);
+        for (let x = startFar; x <= viewW + periodFar; x += periodFar) {
+          ctx.quadraticCurveTo(x + stepFar * 0.5, floorY - 148, x + stepFar, floorY - 78);
+          ctx.quadraticCurveTo(x + stepFar * 1.5, floorY - 36, x + periodFar, floorY - 78);
+        }
+        ctx.lineTo(viewW, floorY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Mid-distant wooded ridge
+        ctx.fillStyle = rgbStr(atmo.hillMid);
+        ctx.beginPath();
+        ctx.moveTo(0, floorY);
+        const stepMid = 165;
+        const periodMid = stepMid * 2;
+        const startMid = -((hillOffsetFar * 1.45) % periodMid) - periodMid;
+        ctx.lineTo(startMid, floorY - 52);
+        for (let x = startMid; x <= viewW + periodMid; x += periodMid) {
+          ctx.quadraticCurveTo(x + stepMid * 0.5, floorY - 102, x + stepMid, floorY - 52);
+          ctx.quadraticCurveTo(x + stepMid * 1.5, floorY - 22, x + periodMid, floorY - 52);
+        }
+        ctx.lineTo(viewW, floorY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Soft drifting valley mist wisps behind the trees
+        const mistWrap = Math.max(viewW + 300, 1400);
+        mistWisps.forEach((m) => {
+          let mx = (m.x - hillOffsetFar * 1.8) % mistWrap;
+          if (mx < -m.w) mx += mistWrap;
+          const my = floorY - m.yOffset;
+          const mGrad = ctx.createRadialGradient(mx, my, 6, mx, my, m.w * 0.55);
+          mGrad.addColorStop(0, `rgba(240, 249, 245, ${m.alpha})`);
+          mGrad.addColorStop(1, "rgba(240, 249, 245, 0)");
+          ctx.fillStyle = mGrad;
+          ctx.beginPath();
+          ctx.ellipse(mx, my, m.w * 0.55, m.h, 0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Near wooded creek bank trees (oaks, walnuts, cedars, bare hardwoods)
+        const treeWrap = Math.max(viewW + 240, valleyTrees.length * 96);
+        valleyTrees.forEach((t) => {
+          let tx = (t.x - hillOffsetNear * 0.85) % treeWrap;
+          if (tx < -80) tx += treeWrap;
+          if (tx > viewW + 80) return;
+          drawValleyTree(tx, floorY - 22, t);
+        });
+
+        // Rolling grassy Troutbeck meadow hills
+        ctx.fillStyle = rgbStr(atmo.hillNear1);
+        ctx.beginPath();
+        ctx.moveTo(0, floorY);
+        const stepNear = 135;
+        const periodNear = stepNear * 2;
+        const startNear = -(hillOffsetNear % periodNear) - periodNear;
+        ctx.lineTo(startNear, floorY - 30);
+        for (let x = startNear; x <= viewW + periodNear; x += periodNear) {
+          ctx.quadraticCurveTo(x + stepNear * 0.5, floorY - 64, x + stepNear, floorY - 30);
+          ctx.quadraticCurveTo(x + stepNear * 1.5, floorY - 10, x + periodNear, floorY - 30);
+        }
+        ctx.lineTo(viewW, floorY);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = rgbStr(atmo.hillNear2);
+        ctx.beginPath();
+        ctx.moveTo(0, floorY);
+        ctx.lineTo(startNear, floorY - 18);
+        for (let x = startNear; x <= viewW + periodNear; x += periodNear) {
+          ctx.quadraticCurveTo(x + stepNear * 0.5, floorY - 46, x + stepNear, floorY - 18);
+          ctx.quadraticCurveTo(x + stepNear * 1.5, floorY - 3, x + periodNear, floorY - 18);
+        }
+        ctx.lineTo(viewW, floorY);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function drawValleyLeaves() {
+        const leafCount = Math.min(valleyLeaves.length, Math.round(5 + atmo.leafBoost * (valleyLeaves.length - 5)));
+        for (let i = 0; i < leafCount; i++) {
+          const lf = valleyLeaves[i];
+          ctx.save();
+          ctx.translate(lf.x, lf.y);
+          ctx.rotate(lf.rot);
+          ctx.fillStyle = lf.color;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, lf.size, lf.size * 0.56, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(62, 34, 18, 0.35)";
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(-lf.size * 0.8, 0);
+          ctx.lineTo(lf.size * 0.8, 0);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function drawFireflies() {
+        if (atmo.fireflyAlpha <= 0.02) return;
+        const floorY = viewH - groundH;
+        fireflies.forEach((ff) => {
+          const pulse = 0.35 + Math.max(0, Math.sin(animTime * 3.1 + ff.phase)) * 0.65;
+          const a = pulse * atmo.fireflyAlpha;
+          const fx = ff.x;
+          const fy = floorY - ff.yOffset + Math.sin(animTime * 1.6 + ff.phase) * ff.driftY;
+          const g = ctx.createRadialGradient(fx, fy, 0.5, fx, fy, ff.r * 4.5);
+          g.addColorStop(0, `rgba(255, 252, 178, ${a.toFixed(3)})`);
+          g.addColorStop(0.45, `rgba(218, 250, 128, ${(a * 0.45).toFixed(3)})`);
+          g.addColorStop(1, "rgba(218, 250, 128, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(fx, fy, ff.r * 4.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = `rgba(255, 255, 224, ${Math.min(1, a * 1.2).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(fx, fy, ff.r * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      // ---------- Troutbeck Landmark Obstacles ----------
+      function drawAutumnLeafCluster(cx, cy, count, seed, spreadX) {
+        const colors = ["#b8582d", "#cf7b3c", "#8f3f21", "#d99446", "#9f4d28"];
+        for (let i = 0; i < count; i++) {
+          const p = (Math.sin(seed * 12.7 + i * 7.3) * 0.5 + 0.5);
+          const q = (Math.cos(seed * 5.9 + i * 11.1) * 0.5 + 0.5);
+          const lx = cx + (p - 0.5) * spreadX;
+          const ly = cy + (q - 0.5) * 9;
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate((p - 0.5) * 1.8);
+          ctx.fillStyle = colors[i % colors.length];
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 4.4, 2.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Natural overhanging leafy woodland canopy / curving oak bough framing the sunlit gap above
+      function drawOverhangingCanopy(x, topH, w, theme, seed) {
+        if (topH <= 0) return;
+        ctx.save();
+
+        const isAutumn = theme === "waterfall";
+        const isBridge = theme === "bridge";
+
+        // Trunk anchor stub extending softly from top edge toward the bough
+        const trunkX = isBridge ? x + w * 0.14 : isAutumn ? x + w * 0.84 : x + w * 0.5;
+        ctx.fillStyle = "#5c4a38";
+        ctx.strokeStyle = "#34291f";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(trunkX - 18, -6);
+        ctx.quadraticCurveTo(trunkX - 10, topH * 0.45, trunkX + (isBridge ? 22 : -18), topH * 0.58);
+        ctx.lineTo(trunkX + (isBridge ? 36 : -4), topH * 0.42);
+        ctx.quadraticCurveTo(trunkX + 12, topH * 0.3, trunkX + 18, -6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Curving horizontal woodland branch sweeping across the canopy base
+        ctx.strokeStyle = "#594735";
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x + 6, Math.max(8, topH * 0.42));
+        ctx.quadraticCurveTo(x + w * 0.5, topH * 0.72, x + w - 6, Math.max(8, topH * 0.38));
+        ctx.stroke();
+
+        // Extra delicate bare hardwood twigs peeking out for the bridge scene
+        if (isBridge) {
+          ctx.strokeStyle = "#6c5d4c";
+          ctx.lineWidth = 2.2;
+          for (let t = 0; t < 4; t++) {
+            const tx = x + 26 + t * (w * 0.22);
+            const ty = topH - 18;
+            ctx.beginPath();
+            ctx.moveTo(tx, ty);
+            ctx.quadraticCurveTo(tx + (t % 2 === 0 ? -12 : 12), ty + 14, tx + (t % 2 === 0 ? -18 : 18), ty + 20);
+            ctx.stroke();
+          }
+        }
+
+        // Lush layered foliage palette matched to each Troutbeck photo
+        const darkTone = isAutumn ? "#8f4324" : isBridge ? "#3b5f39" : "#3f6a34";
+        const midTone = isAutumn ? "#b8642d" : isBridge ? "#4f7a44" : "#568842";
+        const lightTone = isAutumn ? "#dc9b45" : isBridge ? "#6e9e56" : "#74ad52";
+
+        // Base dark foliage mass filling up to top edge (y = -6)
+        const puffCount = Math.max(6, Math.round(w / 34));
+        ctx.fillStyle = darkTone;
+        ctx.strokeStyle = isAutumn ? "#4f2514" : "#243b20";
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(x - 6, -8);
+        ctx.lineTo(x + w + 6, -8);
+        ctx.lineTo(x + w + 6, Math.max(10, topH - 22));
+        for (let i = puffCount; i >= 0; i--) {
+          const px = x + (w * i) / puffCount;
+          const arch = Math.sin((i / puffCount) * Math.PI);
+          const wave = Math.sin(seed + i * 2.1) * 4;
+          const r = 19 + arch * 12;
+          const py = Math.max(12, topH - 14 - (1 - arch) * 16 + wave);
+          ctx.arc(px, py, r, 0, Math.PI, false);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Mid-tone rounded leaf clusters for lush depth
+        for (let i = 0; i < puffCount; i++) {
+          const px = x + 16 + ((w - 32) * i) / Math.max(1, puffCount - 1);
+          const arch = Math.sin(((i + 0.5) / puffCount) * Math.PI);
+          const wave = Math.cos(seed + i * 1.9) * 4;
+          const py = Math.max(10, topH - 22 - (1 - arch) * 14 + wave);
+          const r = 16 + arch * 9;
+          ctx.fillStyle = i % 3 === 1 && isAutumn ? "#cf7d36" : midTone;
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Crisp sunlit leaf highlights along the lower canopy edge so the sky gap reads clearly
+        for (let i = 0; i < puffCount - 1; i++) {
+          const px = x + 28 + ((w - 56) * i) / Math.max(1, puffCount - 2);
+          const arch = Math.sin(((i + 0.5) / (puffCount - 1)) * Math.PI);
+          const py = Math.max(8, topH - 26 - (1 - arch) * 12);
+          ctx.fillStyle = lightTone;
+          ctx.beginPath();
+          ctx.arc(px, py, 9 + arch * 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Subtle falling-leaf accents hanging beneath the autumn waterfall canopy
+        if (isAutumn) {
+          drawAutumnLeafCluster(x + w * 0.3, topH - 10, 4, seed + 2, 42);
+          drawAutumnLeafCluster(x + w * 0.68, topH - 12, 4, seed + 8, 42);
+        }
+
+        // Soft warm highlight rim right along the lower canopy curve for instant gap readability
+        ctx.strokeStyle = isAutumn ? "rgba(255, 224, 150, 0.42)" : "rgba(218, 246, 182, 0.42)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x + 18, Math.max(10, topH - 18));
+        ctx.quadraticCurveTo(x + w * 0.5, Math.max(16, topH - 4), x + w - 18, Math.max(10, topH - 18));
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // 1. Complete, Intact Sugar Shack (Old Log Cabin) resting naturally on the ground
+      function drawCabinLandmark(ob, floorY) {
+        const x = ob.x;
+        const w = ob.w;
+        const roofPeakY = ob.bottomY;
+        const h = floorY - roofPeakY;
+        const seed = ob.seed;
+        ctx.save();
+
+        // Slight grassy knoll mound beneath the cabin
+        ctx.fillStyle = "#5ba142";
+        ctx.beginPath();
+        ctx.ellipse(x + w * 0.5, floorY + 2, w * 0.54, 14, 0, Math.PI, 0, false);
+        ctx.fill();
+
+        // Proportional cabin vertical layout
+        const porchW = w - 26;
+        const porchX = x + 16;
+        const roofH = Math.min(58, Math.max(38, h * 0.36));
+        const eaveY = roofPeakY + roofH;
+        const wallH = Math.max(36, (floorY - eaveY) * 0.62);
+        const deckY = eaveY + wallH;
+        const skirtH = Math.max(16, floorY - deckY);
+
+        // Two rustic red-brick chimneys at left & right gable ends of the standing-seam roof
+        const chimW = 14;
+        const chimH = 20;
+        const chimY = roofPeakY + 2;
+        [x + 34, x + w - 34 - chimW].forEach((cx, idx) => {
+          ctx.fillStyle = "#8e4535";
+          ctx.strokeStyle = "#3a1f19";
+          ctx.lineWidth = 2.2;
+          ctx.fillRect(cx, chimY, chimW, chimH);
+          ctx.strokeRect(cx, chimY, chimW, chimH);
+          // Brick cap lip
+          ctx.fillStyle = "#6c3124";
+          ctx.fillRect(cx - 2, chimY, chimW + 4, 4.5);
+
+          // Gentle decorative drifting smoke wisps from left chimney (no hitbox)
+          if (idx === 0) {
+            for (let s = 0; s < 3; s++) {
+              const phase = (animTime * 0.9 + s * 0.33 + seed * 0.05) % 1;
+              const sx = cx + chimW * 0.5 + phase * 22 + Math.sin(animTime * 2.2 + s * 1.6) * 3;
+              const sy = chimY - 5 - phase * 24;
+              const sr = 4.2 + phase * 5.2;
+              ctx.fillStyle = `rgba(246, 248, 246, ${(1 - phase) * 0.46})`;
+              ctx.beginPath();
+              ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        });
+
+        // Wooden porch steps descending down the left side (from photo)
+        ctx.fillStyle = "#7c776b";
+        ctx.strokeStyle = "#35312a";
+        ctx.lineWidth = 2;
+        for (let st = 0; st < 4; st++) {
+          const sx = porchX - 18 + st * 4.5;
+          const sy = floorY - 6 - st * ((floorY - deckY) / 4);
+          ctx.fillRect(sx, sy, 10, floorY - sy);
+          ctx.strokeRect(sx, sy, 10, floorY - sy);
+        }
+        // Step handrail
+        ctx.strokeStyle = "#8a8476";
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(porchX - 16, floorY - 18);
+        ctx.lineTo(porchX + 2, deckY - 14);
+        ctx.stroke();
+
+        // Crawlspace vertical weathered gray board-and-batten skirting beneath the porch
+        ctx.fillStyle = "#858177";
+        ctx.strokeStyle = "#35312a";
+        ctx.lineWidth = 2.6;
+        ctx.fillRect(porchX, deckY, porchW, skirtH);
+        ctx.strokeRect(porchX, deckY, porchW, skirtH);
+
+        ctx.strokeStyle = "rgba(44, 41, 35, 0.48)";
+        ctx.lineWidth = 1.4;
+        for (let bx = porchX + 8; bx < porchX + porchW - 2; bx += 8.5) {
+          ctx.beginPath();
+          ctx.moveTo(bx, deckY + 1);
+          ctx.lineTo(bx, floorY - 1);
+          ctx.stroke();
+        }
+
+        // Dark crawlspace opening on right side (from photo)
+        if (skirtH > 16) {
+          ctx.fillStyle = "#1f201d";
+          ctx.fillRect(porchX + porchW * 0.68, deckY + 4, 22, skirtH - 4);
+        }
+        // Dark recessed under-porch shadow on left side
+        ctx.fillStyle = "rgba(22, 24, 20, 0.65)";
+        ctx.fillRect(porchX + 2, deckY + 2, porchW * 0.36, Math.min(skirtH - 4, 14));
+
+        // Weathered horizontal silver-gray hand-hewn log wall behind porch
+        const wallGrad = ctx.createLinearGradient(0, eaveY, 0, deckY);
+        wallGrad.addColorStop(0, "#5e5a51");
+        wallGrad.addColorStop(0.28, "#7b766a");
+        wallGrad.addColorStop(1, "#6c685d");
+        ctx.fillStyle = wallGrad;
+        ctx.strokeStyle = "#35312a";
+        ctx.lineWidth = 2.8;
+        ctx.fillRect(porchX, eaveY, porchW, wallH);
+        ctx.strokeRect(porchX, eaveY, porchW, wallH);
+
+        // Pale mortar chinking lines between horizontal logs
+        const logStep = Math.max(8.5, wallH / 5.2);
+        for (let ly = eaveY + logStep; ly < deckY - 3; ly += logStep) {
+          ctx.fillStyle = "#b5afa0";
+          ctx.fillRect(porchX + 3, ly - 1.5, porchW - 6, 2.5);
+          ctx.strokeStyle = "rgba(44, 40, 33, 0.45)";
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(porchX + 2, ly + 1.5);
+          ctx.lineTo(porchX + porchW - 2, ly + 1.5);
+          ctx.stroke();
+        }
+
+        // Weathered dark wooden cabin doors & white-trimmed multi-pane sash windows
+        const doorW = 16;
+        const doorH = Math.min(34, wallH - 6);
+        const doorY = deckY - doorH;
+        // Left door + window
+        ctx.fillStyle = "#4d5248";
+        ctx.strokeStyle = "#322e28";
+        ctx.lineWidth = 2;
+        ctx.fillRect(porchX + porchW * 0.14, doorY, doorW, doorH);
+        ctx.strokeRect(porchX + porchW * 0.14, doorY, doorW, doorH);
+
+        [porchX + porchW * 0.28, porchX + porchW * 0.74].forEach((wx) => {
+          const winW = 18;
+          const winH = Math.min(26, wallH - 12);
+          const winY = eaveY + 8;
+          if (atmo.windowGlow > 0.08) {
+            const wGlow = ctx.createRadialGradient(
+              wx + winW * 0.5, winY + winH * 0.5, 2,
+              wx + winW * 0.5, winY + winH * 0.5, 24
+            );
+            wGlow.addColorStop(0, `rgba(255, 214, 112, ${(0.52 * atmo.windowGlow).toFixed(3)})`);
+            wGlow.addColorStop(1, "rgba(255, 198, 92, 0)");
+            ctx.fillStyle = wGlow;
+            ctx.beginPath();
+            ctx.arc(wx + winW * 0.5, winY + winH * 0.5, 24, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          const winColor = lerpRgb([43, 50, 54], [255, 224, 128], atmo.windowGlow);
+          ctx.fillStyle = rgbStr(winColor);
+          ctx.strokeStyle = "#d5d6d0";
+          ctx.lineWidth = 2.4;
+          ctx.fillRect(wx, winY, winW, winH);
+          ctx.strokeRect(wx, winY, winW, winH);
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(wx + winW * 0.5, winY);
+          ctx.lineTo(wx + winW * 0.5, winY + winH);
+          ctx.moveTo(wx, winY + winH * 0.5);
+          ctx.lineTo(wx + winW, winY + winH * 0.5);
+          ctx.stroke();
+        });
+
+        // Subtle warm right cabin door
+        ctx.fillStyle = "#544c41";
+        ctx.strokeStyle = "#322e28";
+        ctx.lineWidth = 2;
+        ctx.fillRect(porchX + porchW * 0.58, doorY, doorW, doorH);
+        ctx.strokeRect(porchX + porchW * 0.58, doorY, doorW, doorH);
+
+        // Full-width elevated front porch railing with vertical weathered wooden spindles
+        const railH = Math.min(22, Math.max(14, wallH * 0.44));
+        const railTopY = deckY - railH;
+
+        ctx.fillStyle = "#918b7e";
+        ctx.strokeStyle = "#35312a";
+        ctx.lineWidth = 2;
+        // Top handrail and bottom sill
+        ctx.fillRect(porchX - 1, railTopY, porchW + 2, 4.5);
+        ctx.strokeRect(porchX - 1, railTopY, porchW + 2, 4.5);
+        ctx.fillRect(porchX - 1, deckY - 3.5, porchW + 2, 4.5);
+        ctx.strokeRect(porchX - 1, deckY - 3.5, porchW + 2, 4.5);
+
+        // Spindles
+        ctx.fillStyle = "#a29c8e";
+        for (let sp = porchX + 6; sp < porchX + porchW - 4; sp += 6.5) {
+          ctx.fillRect(sp, railTopY + 4.5, 2.4, railH - 8);
+        }
+
+        // Slender vertical porch support posts from deck to eave
+        ctx.fillStyle = "#6c675b";
+        [0, 0.27, 0.52, 0.76, 1].forEach((f) => {
+          const px = porchX + f * (porchW - 5);
+          ctx.fillRect(px, eaveY, 5, wallH);
+        });
+
+        // Steeply pitched standing-seam pewter-gray metal roof (trapezoid silhouette!)
+        const roofGrad = ctx.createLinearGradient(0, roofPeakY + 8, 0, eaveY);
+        roofGrad.addColorStop(0, "#8e969c");
+        roofGrad.addColorStop(0.35, "#747c82");
+        roofGrad.addColorStop(1, "#555d63");
+        ctx.fillStyle = roofGrad;
+        ctx.strokeStyle = "#2b3034";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x + 26, roofPeakY + 12);
+        ctx.lineTo(x + w - 26, roofPeakY + 12);
+        ctx.lineTo(x + w - 2, eaveY + 1);
+        ctx.lineTo(x + 2, eaveY + 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Crisp standing-seam vertical metal ribs slanting naturally with the roof slope
+        const ribCount = 14;
+        for (let r = 1; r < ribCount; r++) {
+          const f = r / ribCount;
+          const topX = x + 26 + f * (w - 52);
+          const botX = x + 2 + f * (w - 4);
+          ctx.strokeStyle = "rgba(38, 42, 46, 0.58)";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(topX, roofPeakY + 13);
+          ctx.lineTo(botX, eaveY);
+          ctx.stroke();
+
+          ctx.strokeStyle = "rgba(225, 232, 236, 0.25)";
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(topX + 1.8, roofPeakY + 13);
+          ctx.lineTo(botX + 1.8, eaveY);
+          ctx.stroke();
+        }
+
+        // Crisp sunlit roof ridge cap for unmistakable gap visibility
+        ctx.strokeStyle = "#c8d0d6";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x + 25, roofPeakY + 12);
+        ctx.lineTo(x + w - 25, roofPeakY + 12);
+        ctx.stroke();
+
+        // Eave fascia trim
+        ctx.fillStyle = "#5c574d";
+        ctx.fillRect(x + 1, eaveY - 2, w - 2, 5);
+
+        // Lush green yard shrubs/ferns nestled along the base of the skirting (from photo)
+        const bushColors = ["#497536", "#588940", "#3e642d"];
+        for (let b = 0; b < 9; b++) {
+          const bx = porchX + 10 + (b / 8) * (porchW - 20);
+          const br = 8 + (Math.sin(seed + b * 2.3) * 0.5 + 0.5) * 6;
+          ctx.fillStyle = bushColors[b % bushColors.length];
+          ctx.beginPath();
+          ctx.arc(bx, floorY - 3, br, Math.PI, 0, false);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      // 2. Wide Horizontal Low-Water Concrete Slab Bridge crossing prominent rippling Troutbeck Creek
+      function drawBridgeLandmark(ob, floorY) {
+        const x = ob.x;
+        const w = ob.w;
+        const deckTopY = ob.bottomY;
+        const h = floorY - deckTopY;
+        const seed = ob.seed;
+        ctx.save();
+
+        const deckH = 16;
+        const abutmentX = x + 22;
+        const abutmentW = w - 44;
+        const wallY = deckTopY + deckH;
+        // Raise concrete slab clearly above foreground pool waterline so all 3 culverts stay open & crisp
+        const waterSurfaceY = Math.min(floorY - 22, wallY + Math.max(28, h * 0.48));
+        const wallH = Math.max(22, waterSurfaceY - wallY + 4);
+        const poolBottomY = floorY + 14; // extends slightly into the front grass strip for a real cut creek bed
+
+        // --- Receding upstream creek channel curving naturally behind the bridge deck ---
+        const upLeft = x + w * 0.26;
+        const upRight = x + w * 0.74;
+        const upTopY = deckTopY - 26;
+        // Low grassy/sandy upstream banks hugging the receding channel
+        ctx.fillStyle = "#56853c";
+        ctx.beginPath();
+        ctx.moveTo(upLeft - 18, deckTopY + 2);
+        ctx.quadraticCurveTo(upLeft + 6, upTopY + 8, upLeft + 24, upTopY);
+        ctx.lineTo(upRight - 20, upTopY);
+        ctx.quadraticCurveTo(upRight - 4, upTopY + 8, upRight + 20, deckTopY + 2);
+        ctx.closePath();
+        ctx.fill();
+
+        const upGrad = ctx.createLinearGradient(0, upTopY, 0, deckTopY + 4);
+        upGrad.addColorStop(0, "#75bfd1");
+        upGrad.addColorStop(0.55, "#4d9ab0");
+        upGrad.addColorStop(1, "#35788e");
+        ctx.fillStyle = upGrad;
+        ctx.beginPath();
+        ctx.moveTo(upLeft + 2, deckTopY + 2);
+        ctx.quadraticCurveTo(upLeft + 18, upTopY + 9, x + w * 0.44, upTopY + 2);
+        ctx.lineTo(x + w * 0.62, upTopY + 2);
+        ctx.quadraticCurveTo(upRight - 14, upTopY + 10, upRight - 2, deckTopY + 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle upstream shimmer ripples behind the bridge
+        ctx.strokeStyle = "rgba(232, 249, 255, 0.55)";
+        ctx.lineWidth = 1.6;
+        for (let r = 0; r < 2; r++) {
+          const ry = upTopY + 8 + r * 8;
+          const shift = Math.sin(animTime * 2.4 + r * 1.9 + seed) * 5;
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.39 + shift, ry);
+          ctx.lineTo(x + w * 0.58 + shift, ry);
+          ctx.stroke();
+        }
+
+        // Little green country road sign peeking behind far end (charming photo detail)
+        const signX = x + w * 0.84;
+        ctx.strokeStyle = "#6e706a";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(signX, deckTopY);
+        ctx.lineTo(signX, deckTopY - 22);
+        ctx.stroke();
+        ctx.fillStyle = "#2b7347";
+        ctx.strokeStyle = "#dce8de";
+        ctx.lineWidth = 1.1;
+        ctx.fillRect(signX - 10, deckTopY - 28, 20, 6);
+        ctx.strokeRect(signX - 10, deckTopY - 28, 20, 6);
+
+        // --- Curved dirt/gravel creek bed rim flanking the water channel ---
+        ctx.fillStyle = "#6e6859";
+        ctx.beginPath();
+        ctx.moveTo(x - 24, poolBottomY);
+        ctx.quadraticCurveTo(x - 2, waterSurfaceY - 4, abutmentX + 4, waterSurfaceY - 2);
+        ctx.lineTo(abutmentX + abutmentW - 4, waterSurfaceY - 2);
+        ctx.quadraticCurveTo(x + w + 2, waterSurfaceY - 4, x + w + 24, poolBottomY);
+        ctx.closePath();
+        ctx.fill();
+
+        // --- Concrete abutment wall & piers ---
+        const concreteWall = ctx.createLinearGradient(0, wallY, 0, waterSurfaceY + 4);
+        concreteWall.addColorStop(0, "#b8b9b1");
+        concreteWall.addColorStop(0.65, "#9c9d95");
+        concreteWall.addColorStop(1, "#72736b");
+        ctx.fillStyle = concreteWall;
+        ctx.strokeStyle = "#3c3d37";
+        ctx.lineWidth = 2.6;
+        ctx.fillRect(abutmentX, wallY, abutmentW, wallH);
+        ctx.strokeRect(abutmentX, wallY, abutmentW, wallH);
+
+        // --- Three clearly open rectangular box culverts with visible teal creek water flowing through ---
+        const culCount = 3;
+        const culW = Math.max(24, abutmentW * 0.21);
+        const culH = Math.min(28, Math.max(18, wallH * 0.78));
+        const culY = waterSurfaceY - culH + 3;
+        const culvertCenters = [];
+
+        for (let c = 0; c < culCount; c++) {
+          const cx = abutmentX + ((c + 0.5) / culCount) * abutmentW - culW * 0.5;
+          culvertCenters.push(cx + culW * 0.5);
+          // Deep shaded culvert interior
+          ctx.fillStyle = "#1d2c30";
+          ctx.strokeStyle = "#484942";
+          ctx.lineWidth = 2;
+          roundRectPath(ctx, cx, culY, culW, culH, 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Bright blue-teal creek water glowing inside the bottom of each culvert opening
+          const inWaterH = Math.max(9, culH * 0.42);
+          const inGrad = ctx.createLinearGradient(0, culY + culH - inWaterH, 0, culY + culH);
+          inGrad.addColorStop(0, "#2f748a");
+          inGrad.addColorStop(1, "#62b3c7");
+          ctx.fillStyle = inGrad;
+          ctx.fillRect(cx + 2, culY + culH - inWaterH, culW - 4, inWaterH);
+
+          // Tiny highlight line at culvert waterline
+          ctx.strokeStyle = "rgba(235, 250, 255, 0.72)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(cx + 4, culY + culH - inWaterH + 2);
+          ctx.lineTo(cx + culW - 4, culY + culH - inWaterH + 2);
+          ctx.stroke();
+        }
+
+        // --- Prominent bright rippling blue-slate/teal foreground creek pool cutting right under the bridge ---
+        const poolLeft = x - 14;
+        const poolRight = x + w + 14;
+        const fgGrad = ctx.createLinearGradient(0, waterSurfaceY - 2, 0, poolBottomY);
+        fgGrad.addColorStop(0, "#2e738a");
+        fgGrad.addColorStop(0.32, "#4998ae");
+        fgGrad.addColorStop(0.68, "#6cb9cb");
+        fgGrad.addColorStop(1, "#2f6e84");
+        ctx.fillStyle = fgGrad;
+        ctx.beginPath();
+        ctx.moveTo(abutmentX - 2, waterSurfaceY);
+        ctx.lineTo(abutmentX + abutmentW + 2, waterSurfaceY);
+        ctx.quadraticCurveTo(x + w + 8, waterSurfaceY + 12, poolRight, poolBottomY);
+        ctx.lineTo(poolLeft, poolBottomY);
+        ctx.quadraticCurveTo(x - 8, waterSurfaceY + 12, abutmentX - 2, waterSurfaceY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Animated white current lines streaming directly out of each of the three culverts
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(abutmentX - 2, waterSurfaceY);
+        ctx.lineTo(abutmentX + abutmentW + 2, waterSurfaceY);
+        ctx.quadraticCurveTo(x + w + 8, waterSurfaceY + 12, poolRight, poolBottomY);
+        ctx.lineTo(poolLeft, poolBottomY);
+        ctx.quadraticCurveTo(x - 8, waterSurfaceY + 12, abutmentX - 2, waterSurfaceY);
+        ctx.closePath();
+        ctx.clip();
+
+        culvertCenters.forEach((ccx, idx) => {
+          const flowP = (animTime * 1.15 + idx * 0.37 + seed * 0.05) % 1;
+          const spread = (idx - 1) * 14;
+          const fy1 = waterSurfaceY + 2;
+          const fy2 = poolBottomY - 2;
+
+          // Subtle soft bright plume fanning out of each culvert
+          ctx.fillStyle = "rgba(218, 246, 255, 0.24)";
+          ctx.beginPath();
+          ctx.moveTo(ccx - culW * 0.36, fy1);
+          ctx.lineTo(ccx + culW * 0.36, fy1);
+          ctx.lineTo(ccx + culW * 0.62 + spread, fy2);
+          ctx.lineTo(ccx - culW * 0.62 + spread, fy2);
+          ctx.closePath();
+          ctx.fill();
+
+          // Moving white current streaks exiting each culvert
+          ctx.strokeStyle = "rgba(245, 253, 255, 0.78)";
+          ctx.lineWidth = 2;
+          ctx.lineCap = "round";
+          for (let s = 0; s < 2; s++) {
+            const sp = (flowP + s * 0.5) % 1;
+            const sy = fy1 + sp * (fy2 - fy1 - 6);
+            const sx = ccx + spread * sp + Math.sin(animTime * 3 + idx + s) * 3;
+            const halfW = 5 + sp * 4;
+            ctx.beginPath();
+            ctx.moveTo(sx - halfW, sy);
+            ctx.lineTo(sx + halfW, sy);
+            ctx.stroke();
+          }
+        });
+
+        // Horizontal creek sunlight shimmer ripples across foreground pool
+        ctx.strokeStyle = "rgba(235, 250, 255, 0.52)";
+        ctx.lineWidth = 1.8;
+        for (let r = 0; r < 3; r++) {
+          const ry = waterSurfaceY + 8 + r * 9;
+          if (ry > poolBottomY - 4) break;
+          const shift = Math.sin(animTime * 2.2 + r * 1.7 + seed) * 8;
+          ctx.beginPath();
+          ctx.moveTo(x + 14 + shift, ry);
+          ctx.lineTo(x + 62 + shift, ry);
+          ctx.moveTo(x + w - 74 - shift, ry + 2);
+          ctx.lineTo(x + w - 18 - shift, ry + 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Crisp dark shoreline rim along left & right edges of the creek pool
+        ctx.strokeStyle = "#2d4c54";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(abutmentX - 2, waterSurfaceY);
+        ctx.quadraticCurveTo(x - 8, waterSurfaceY + 12, poolLeft, poolBottomY);
+        ctx.moveTo(abutmentX + abutmentW + 2, waterSurfaceY);
+        ctx.quadraticCurveTo(x + w + 8, waterSurfaceY + 12, poolRight, poolBottomY);
+        ctx.stroke();
+
+        // Sloping grassy green creek banks flanking both sides of the bridge
+        ctx.fillStyle = "#5c8c41";
+        ctx.strokeStyle = "#344e26";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(x - 24, floorY + 2);
+        ctx.quadraticCurveTo(x + 2, deckTopY + 16, x + 26, deckTopY + 10);
+        ctx.lineTo(x + 26, waterSurfaceY + 2);
+        ctx.quadraticCurveTo(x + 4, waterSurfaceY + 10, x - 14, floorY + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x + w + 24, floorY + 2);
+        ctx.quadraticCurveTo(x + w - 2, deckTopY + 16, x + w - 26, deckTopY + 10);
+        ctx.lineTo(x + w - 26, waterSurfaceY + 2);
+        ctx.quadraticCurveTo(x + w - 4, waterSurfaceY + 10, x + w + 14, floorY + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Smooth river stones peeking through shallow water edges & riprap boulders anchoring the banks
+        const stones = [
+          [x + 12, waterSurfaceY + 6, 8.5, 5, "#b3b0a4"],
+          [x + 22, waterSurfaceY + 13, 6.5, 4, "#9d9a8f"],
+          [x + 2, floorY - 4, 9, 5, "#a9a69a"],
+          [x + w - 12, waterSurfaceY + 7, 8.5, 5, "#b3b0a4"],
+          [x + w - 24, waterSurfaceY + 14, 6.5, 4, "#9d9a8f"],
+          [x + w - 2, floorY - 4, 9, 5, "#a9a69a"],
+          [x + w * 0.31, poolBottomY - 8, 7, 3.5, "rgba(182, 200, 198, 0.72)"],
+          [x + w * 0.67, poolBottomY - 9, 7.5, 3.6, "rgba(182, 200, 198, 0.72)"]
+        ];
+        ctx.strokeStyle = "#414542";
+        ctx.lineWidth = 1.4;
+        stones.forEach(([rx, ry, rw, rh, col]) => {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.ellipse(rx, ry, rw, rh, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        // Wide flat pale-gray concrete roadway deck & chunky side curb parapet
+        ctx.fillStyle = "#c8c9c2";
+        ctx.strokeStyle = "#3b3c37";
+        ctx.lineWidth = 3;
+        roundRectPath(ctx, x + 4, deckTopY, w - 8, deckH, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Sunlit top road surface highlight for crisp gap readability
+        ctx.fillStyle = "#e5e6e0";
+        ctx.fillRect(x + 6, deckTopY + 2, w - 12, 5);
+
+        // Weathered darker curb face + square drainage scuppers (exact signature detail from photo!)
+        ctx.fillStyle = "#8a8980";
+        ctx.fillRect(x + 6, deckTopY + deckH - 7.5, w - 12, 5.5);
+
+        ctx.fillStyle = "#3a3d38";
+        const scupCount = 6;
+        for (let sc = 0; sc < scupCount; sc++) {
+          const sx = x + 22 + (sc / (scupCount - 1)) * (w - 56);
+          ctx.fillRect(sx, deckTopY + deckH - 6.5, 11, 4.5);
+        }
+
+        // Low chunky raised concrete wheel-guard curb blocks at bridge ends
+        ctx.fillStyle = "#b4b4ac";
+        ctx.strokeStyle = "#3b3c37";
+        ctx.lineWidth = 2.2;
+        roundRectPath(ctx, x + 12, deckTopY - 4, 28, 6, 2);
+        ctx.fill();
+        ctx.stroke();
+        roundRectPath(ctx, x + w - 40, deckTopY - 4, 28, 6, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // 3. Natural Two-Tiered Limestone Waterfall & Autumn Woodland Bank
+      function drawWaterfallLandmark(ob, floorY) {
+        const x = ob.x;
+        const w = ob.w;
+        const crestY = ob.bottomY;
+        const h = floorY - crestY;
+        const seed = ob.seed;
+        ctx.save();
+
+        // Upper tier rock mound (left-back) + broad right-hand autumn-leaf limestone bank
+        const midY = crestY + h * 0.48;
+        const gradRock = ctx.createLinearGradient(0, crestY, 0, floorY);
+        gradRock.addColorStop(0, "#838070");
+        gradRock.addColorStop(0.5, "#6b685b");
+        gradRock.addColorStop(1, "#4f4d43");
+
+        // Broad stratified limestone cliff silhouette
+        ctx.fillStyle = gradRock;
+        ctx.strokeStyle = "#34322a";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x - 6, floorY);
+        ctx.lineTo(x + 6, midY - 10);
+        ctx.quadraticCurveTo(x + 12, crestY, x + 28, crestY);
+        ctx.lineTo(x + w * 0.68, crestY + 2);
+        ctx.quadraticCurveTo(x + w * 0.78, crestY + 22, x + w * 0.84, midY - 4);
+        ctx.quadraticCurveTo(x + w - 4, midY + 12, x + w + 10, floorY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Stratified horizontal limestone shelves & cracks
+        ctx.strokeStyle = "rgba(40, 38, 30, 0.46)";
+        ctx.lineWidth = 2;
+        for (let tier = 1; tier <= 4; tier++) {
+          const ly = crestY + (h * tier) / 5;
+          ctx.beginPath();
+          ctx.moveTo(x + 12, ly);
+          ctx.quadraticCurveTo(x + w * 0.45, ly + Math.sin(seed + tier) * 5, x + w - 12, ly + 2);
+          ctx.stroke();
+        }
+
+        // Olive-green moss cushions draping over limestone shelves
+        ctx.fillStyle = "#5f753d";
+        ctx.beginPath();
+        ctx.ellipse(x + 28, crestY + 12, 18, 7, -0.1, 0, Math.PI * 2);
+        ctx.ellipse(x + w * 0.72, midY + 6, 22, 8, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#768f49";
+        ctx.beginPath();
+        ctx.ellipse(x + 32, crestY + 9, 13, 5, -0.1, 0, Math.PI * 2);
+        ctx.ellipse(x + w * 0.78, midY + 18, 18, 6.5, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Upper waterfall pool & tumbling white-water cascade (left side flowing right/down)
+        const wf1X = x + w * 0.24;
+        const wf1W = w * 0.26;
+        const wf1Grad = ctx.createLinearGradient(wf1X, 0, wf1X + wf1W, 0);
+        wf1Grad.addColorStop(0, "#759fb0");
+        wf1Grad.addColorStop(0.35, "#d2ecf4");
+        wf1Grad.addColorStop(0.6, "#ffffff");
+        wf1Grad.addColorStop(1, "#7da7b7");
+        ctx.fillStyle = wf1Grad;
+        ctx.fillRect(wf1X, crestY + 4, wf1W, midY - crestY + 6);
+
+        // Calm olive-slate mid-tier rock pool
+        ctx.fillStyle = "#566a65";
+        ctx.beginPath();
+        ctx.ellipse(x + w * 0.37, midY + 5, wf1W * 0.95, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Lower wider cascading white-foam waterfall plunging into creek pool
+        const wf2X = x + w * 0.20;
+        const wf2W = w * 0.36;
+        const wf2Grad = ctx.createLinearGradient(wf2X, 0, wf2X + wf2W, 0);
+        wf2Grad.addColorStop(0, "#6f98a9");
+        wf2Grad.addColorStop(0.28, "#bfe2ec");
+        wf2Grad.addColorStop(0.54, "#f4fcff");
+        wf2Grad.addColorStop(0.84, "#a6cfdc");
+        wf2Grad.addColorStop(1, "#6b92a2");
+        ctx.fillStyle = wf2Grad;
+        ctx.fillRect(wf2X, midY + 4, wf2W, floorY - midY - 2);
+
+        // Animated scrolling white foam streaks on both waterfall tiers
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(wf1X, crestY + 4, wf1W, midY - crestY + 4);
+        ctx.rect(wf2X, midY + 4, wf2W, floorY - midY - 2);
+        ctx.clip();
+        const streakPeriod = 34;
+        const flowOff = (animTime * 96 + seed * 10) % streakPeriod;
+        ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
+        for (let sy = crestY - streakPeriod + flowOff; sy < floorY + streakPeriod; sy += streakPeriod) {
+          roundRectPath(ctx, wf1X + 4, sy, 6, 16, 3);
+          ctx.fill();
+          roundRectPath(ctx, wf1X + wf1W * 0.56, sy + 12, 7, 15, 3.5);
+          ctx.fill();
+          roundRectPath(ctx, wf2X + 8, sy + 6, 7, 18, 3.5);
+          ctx.fill();
+          roundRectPath(ctx, wf2X + wf2W * 0.45, sy, 9, 19, 4.5);
+          ctx.fill();
+          roundRectPath(ctx, wf2X + wf2W - 14, sy + 11, 6, 16, 3);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Churning white foam plunge pool at creek waterline (purely decorative, no hitbox)
+        ctx.fillStyle = "rgba(244, 252, 255, 0.92)";
+        for (let b = 0; b < 7; b++) {
+          const pulse = Math.sin(animTime * 6.5 + b * 1.4 + seed) * 2.5;
+          const bx = wf2X - 4 + (wf2W + 8) * (b / 6);
+          ctx.beginPath();
+          ctx.arc(bx, floorY - 3 + pulse * 0.35, 8 + pulse * 0.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Subtle foam lip at mid-tier transition
+        ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+        roundRectPath(ctx, wf2X - 2, midY - 1, wf2W + 4, 8, 4);
+        ctx.fill();
+
+        // Weathered gray fallen log resting horizontally across the upper waterfall ledge (signature photo detail!)
+        const logX = x + 16;
+        const logW = w * 0.56;
+        const logY = crestY + 1;
+        const logGrad = ctx.createLinearGradient(0, logY, 0, logY + 11);
+        logGrad.addColorStop(0, "#bbb4a8");
+        logGrad.addColorStop(0.55, "#8f8779");
+        logGrad.addColorStop(1, "#665f54");
+        ctx.fillStyle = logGrad;
+        ctx.strokeStyle = "#3a352e";
+        ctx.lineWidth = 2.2;
+        roundRectPath(ctx, logX, logY, logW, 11, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        // Wood grain notch on log end
+        ctx.fillStyle = "#b9a78f";
+        ctx.beginPath();
+        ctx.ellipse(logX + logW - 2, logY + 5.5, 2.5, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rich autumn rust, copper, russet & ochre leaves blanketing the limestone banks (from photo!)
+        drawAutumnLeafCluster(x + w * 0.72, midY + 12, 7, seed + 1, 54);
+        drawAutumnLeafCluster(x + w * 0.8, midY + 34, 8, seed + 3, 58);
+        drawAutumnLeafCluster(x + w * 0.82, floorY - 14, 7, seed + 6, 56);
+        drawAutumnLeafCluster(x + w * 0.62, crestY + 14, 5, seed + 9, 36);
+        drawAutumnLeafCluster(x + 22, crestY + 16, 4, seed + 12, 28);
+
+        ctx.restore();
+      }
+
+      function drawObstacle(ob) {
+        const floorY = viewH - groundH;
+        // Overhanging leafy woodland canopy framing the sunlit sky gap above
+        drawOverhangingCanopy(ob.x, ob.topH, ob.w, ob.theme, ob.seed + 13);
+
+        // Complete, naturally proportioned Troutbeck landmark grounded on the valley floor
+        if (ob.theme === "waterfall") {
+          drawWaterfallLandmark(ob, floorY);
+        } else if (ob.theme === "bridge") {
+          drawBridgeLandmark(ob, floorY);
+        } else {
+          drawCabinLandmark(ob, floorY);
+        }
+      }
+
+      function drawGround() {
+        const y = viewH - groundH;
+        const grassTopH = 18;
+        const waterBandH = 26;
+
+        // Lush grassy Troutbeck creek bank strip
+        ctx.fillStyle = "#5ba444";
+        ctx.fillRect(0, y, viewW, grassTopH);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, y, viewW, grassTopH);
+        ctx.clip();
+        ctx.fillStyle = "#72bd54";
+        const stripeW = 36;
+        const offset = scrollOffset % (stripeW * 2);
+        for (let sx = -stripeW * 2 - offset; sx < viewW + stripeW * 2; sx += stripeW * 2) {
+          ctx.beginPath();
+          ctx.moveTo(sx, y + grassTopH);
+          ctx.lineTo(sx + 16, y);
+          ctx.lineTo(sx + stripeW + 16, y);
+          ctx.lineTo(sx + stripeW, y + grassTopH);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Shimmering Troutbeck creek water band
+        const waterY = y + grassTopH;
+        const creekGrad = ctx.createLinearGradient(0, waterY, 0, waterY + waterBandH);
+        creekGrad.addColorStop(0, rgbStr(atmo.creekTop));
+        creekGrad.addColorStop(0.55, rgbStr(lerpRgb(atmo.creekTop, atmo.creekBot, 0.35)));
+        creekGrad.addColorStop(1, rgbStr(atmo.creekBot));
+        ctx.fillStyle = creekGrad;
+        ctx.fillRect(0, waterY, viewW, waterBandH);
+
+        // Moving sunlight shimmer lines on the creek
+        ctx.strokeStyle = "rgba(225, 246, 248, 0.42)";
+        ctx.lineWidth = 2;
+        const rippleSpan = 88;
+        const rOff = (scrollOffset * 1.15 + animTime * 18) % rippleSpan;
+        for (let rx = -rippleSpan - rOff; rx < viewW + rippleSpan; rx += rippleSpan) {
+          ctx.beginPath();
+          ctx.moveTo(rx + 8, waterY + 8);
+          ctx.lineTo(rx + 42, waterY + 8);
+          ctx.moveTo(rx + 36, waterY + 17);
+          ctx.lineTo(rx + 68, waterY + 17);
+          ctx.stroke();
+        }
+
+        // Riverstone creek bed below the water
+        const bedY = waterY + waterBandH;
+        const bedGrad = ctx.createLinearGradient(0, bedY, 0, viewH);
+        bedGrad.addColorStop(0, "#756e61");
+        bedGrad.addColorStop(0.4, "#5d574c");
+        bedGrad.addColorStop(1, "#443f37");
+        ctx.fillStyle = bedGrad;
+        ctx.fillRect(0, bedY, viewW, viewH - bedY);
+
+        const pebbleSpan = 92;
+        const pOff = scrollOffset % pebbleSpan;
+        for (let px = -pebbleSpan - pOff; px < viewW + pebbleSpan; px += pebbleSpan) {
+          ctx.fillStyle = "rgba(176, 170, 155, 0.45)";
+          ctx.beginPath();
+          ctx.ellipse(px + 20, bedY + 10, 8, 4.2, 0.15, 0, Math.PI * 2);
+          ctx.ellipse(px + 54, bedY + 18, 6.5, 3.5, -0.1, 0, Math.PI * 2);
+          ctx.ellipse(px + 78, bedY + 11, 5.5, 3, 0.25, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Grass tufts & tiny autumn leaves along bank edge
+        const wrapW = grassTufts.length * 48;
+        grassTufts.forEach((tuft) => {
+          let tx = (tuft.x - scrollOffset) % wrapW;
+          if (tx < -24) tx += wrapW;
+          if (tx > viewW + 24) return;
+
+          ctx.strokeStyle = "#3f7a2d";
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(tx, y + 1);
+          ctx.lineTo(tx - 3.5, y - tuft.h * 0.7);
+          ctx.moveTo(tx, y + 1);
+          ctx.lineTo(tx + 1, y - tuft.h);
+          ctx.moveTo(tx, y + 1);
+          ctx.lineTo(tx + 4.5, y - tuft.h * 0.65);
+          ctx.stroke();
+
+          if (tuft.hasFlower) {
+            ctx.fillStyle = tuft.flowerColor;
+            ctx.beginPath();
+            ctx.arc(tx + 2, y - tuft.h - 2, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+
+        ctx.strokeStyle = "#35332b";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(viewW, y);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#39615e";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, waterY);
+        ctx.lineTo(viewW, waterY);
+        ctx.stroke();
+      }
+
+      function drawParticles() {
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          const progress = p.life / p.maxLife;
+          const a = Math.max(0, (1 - progress) * p.alpha);
+          ctx.save();
+          ctx.globalAlpha = a;
+          if (p.kind === "bubble") {
+            const br = p.r * (0.85 + progress * 0.4);
+            ctx.fillStyle = "rgba(195, 244, 255, 0.38)";
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, br, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            // Tiny bubble specular glint
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(p.x - br * 0.32, p.y - br * 0.32, Math.max(1, br * 0.28), 0, Math.PI * 2);
+            ctx.fill();
+          } else if (p.kind === "puff") {
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r * (0.75 + progress * 0.65), 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            drawMiniStarOn(ctx, p.x, p.y, p.r * (1 - progress * 0.4), p.color, "rgba(70,49,37,0.35)");
+          }
+          ctx.restore();
+        }
+      }
+
+      // ---------- Animated Mini Previews ----------
+      function renderPreviews() {
+        if (!startOverlay.classList.contains("active")) return;
+        previewItems.forEach((item, idx) => {
+          const pc = item.ctx;
+          pc.clearRect(0, 0, 192, 140);
+          const bob = Math.sin(animTime * 3.8 + idx * 1.1) * 5;
+          const tilt = Math.sin(animTime * 3.8 + idx * 1.1 - 0.5) * 0.06;
+
+          if (item.dog.legacy) {
+            const g = pc.createRadialGradient(96, 78, 8, 96, 78, 66);
+            g.addColorStop(0, "rgba(255, 224, 102, 0.34)");
+            g.addColorStop(1, "rgba(255, 224, 102, 0)");
+            pc.fillStyle = g;
+            pc.beginPath();
+            pc.arc(96, 78, 66, 0, Math.PI * 2);
+            pc.fill();
+
+            const sr = 4.5 + Math.sin(animTime * 4 + idx) * 1.8;
+            drawMiniStarOn(pc, 42, 40 + bob * 0.4, sr, "#ffe57f", "#a6750c", 1.2);
+            drawMiniStarOn(pc, 152, 52 - bob * 0.3, sr * 0.8, "#fff2b2", "#a6750c", 1.1);
+          }
+
+          drawDogSprite(pc, item.dog, 92, 82 + bob, tilt, animTime + idx * 0.4, {
+            preview: true,
+            scale: item.dog.id === "winston" ? 1.48 : item.dog.id === "minnie" ? 1.38 : item.dog.id === "trout" ? 1.44 : 1.42
+          });
+        });
+      }
+
+      // ---------- Update ----------
+      function update(dt) {
+        animTime += dt;
+        const dog = getDogById(selectedDogId);
+
+        player.blinkTimer -= dt;
+        if (player.blinkTimer <= 0) {
+          if (player.blinking) {
+            player.blinking = false;
+            player.blinkTimer = 2.6 + Math.random() * 2.4;
+          } else {
+            player.blinking = true;
+            player.blinkTimer = 0.13;
+          }
+        }
+
+        if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+        if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 2.2);
+
+        // Smoothly blend sky, ridges, creek, moon, stars, fireflies, and cabin windows toward active level
+        const targetLv = getLevelConfig(state === "start" ? selectedStartLevel : currentLevel);
+        const blend = Math.min(1, dt * 1.35);
+        atmo.skyTop = lerpRgb(atmo.skyTop, targetLv.skyTop, blend);
+        atmo.skyMid = lerpRgb(atmo.skyMid, targetLv.skyMid, blend);
+        atmo.skyLow = lerpRgb(atmo.skyLow, targetLv.skyLow, blend);
+        atmo.skyHor = lerpRgb(atmo.skyHor, targetLv.skyHor, blend);
+        atmo.hillFar = lerpRgb(atmo.hillFar, targetLv.hillFar, blend);
+        atmo.hillMid = lerpRgb(atmo.hillMid, targetLv.hillMid, blend);
+        atmo.hillNear1 = lerpRgb(atmo.hillNear1, targetLv.hillNear1, blend);
+        atmo.hillNear2 = lerpRgb(atmo.hillNear2, targetLv.hillNear2, blend);
+        atmo.cloudCol = lerpRgb(atmo.cloudCol, targetLv.cloudCol, blend);
+        atmo.cloudAlpha = lerpVal(atmo.cloudAlpha, targetLv.cloudAlpha, blend);
+        atmo.sunCol = lerpRgb(atmo.sunCol, targetLv.sunCol, blend);
+        atmo.sunGlow = lerpRgb(atmo.sunGlow, targetLv.sunGlow, blend);
+        atmo.sunAlpha = lerpVal(atmo.sunAlpha, targetLv.sunAlpha, blend);
+        atmo.sunYFrac = lerpVal(atmo.sunYFrac, targetLv.sunYFrac, blend);
+        atmo.moonAlpha = lerpVal(atmo.moonAlpha, targetLv.moonAlpha, blend);
+        atmo.starAlpha = lerpVal(atmo.starAlpha, targetLv.starAlpha, blend);
+        atmo.windowGlow = lerpVal(atmo.windowGlow, targetLv.windowGlow, blend);
+        atmo.fireflyAlpha = lerpVal(atmo.fireflyAlpha, targetLv.fireflyAlpha, blend);
+        atmo.leafBoost = lerpVal(atmo.leafBoost, targetLv.leafBoost, blend);
+        atmo.creekTop = lerpRgb(atmo.creekTop, targetLv.creekTop, blend);
+        atmo.creekBot = lerpRgb(atmo.creekBot, targetLv.creekBot, blend);
+
+        fireflies.forEach((ff) => {
+          ff.x -= (state === "playing" ? 36 : 18) * dt + ff.driftX * dt * 0.25;
+          if (ff.x < -30) ff.x = viewW + 30 + Math.random() * 80;
+        });
+
+        const maxLeafY = viewH - groundH - 8;
+        valleyLeaves.forEach((lf) => {
+          lf.x -= lf.speed * dt;
+          lf.y += lf.fallSpeed * dt;
+          lf.swayPhase += dt * 1.9;
+          lf.x += Math.sin(lf.swayPhase) * lf.swayAmp * dt;
+          lf.rot += lf.rotSpeed * dt;
+          if (lf.y > maxLeafY || lf.x < -20) {
+            lf.x = viewW + 10 + Math.random() * 140;
+            lf.y = -10 + Math.random() * Math.max(80, maxLeafY * 0.45);
+          }
+        });
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life += dt;
+          if (p.life >= p.maxLife) {
+            particles.splice(i, 1);
+            continue;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.kind === "puff") p.vx *= 0.94;
+        }
+
+        const phys = getPhysics();
+        const diff = getDifficulty();
+
+        if (state === "start") {
+          const idleSpeed = 85;
+          scrollOffset += idleSpeed * dt;
+          cloudOffsetFar += idleSpeed * 0.14 * dt;
+          cloudOffsetNear += idleSpeed * 0.28 * dt;
+          hillOffsetFar += idleSpeed * 0.15 * dt;
+          hillOffsetNear += idleSpeed * 0.36 * dt;
+          return;
+        }
+
+        if (state === "playing") {
+          scrollOffset += diff.speed * dt;
+          cloudOffsetFar += diff.speed * 0.14 * dt;
+          cloudOffsetNear += diff.speed * 0.28 * dt;
+          hillOffsetFar += diff.speed * 0.16 * dt;
+          hillOffsetNear += diff.speed * 0.4 * dt;
+
+          if (dog.legacy) {
+            legacySparkleTimer -= dt;
+            if (legacySparkleTimer <= 0) {
+              legacySparkleTimer = 0.19;
+              particles.push({
+                kind: "sparkle",
+                x: player.x - 16 + (Math.random() - 0.5) * 18,
+                y: player.y - 18 + (Math.random() - 0.5) * 20,
+                vx: -diff.speed * 0.35,
+                vy: -14 + Math.random() * 20,
+                r: 4 + Math.random() * 2.2,
+                alpha: 0.9,
+                life: 0,
+                maxLife: 0.55,
+                color: Math.random() < 0.5 ? "#ffe26a" : "#fff5c2"
+              });
+            }
+          }
+
+          player.vy = Math.min(phys.maxFallSpeed, player.vy + phys.gravity * dt);
+          player.y += player.vy * dt;
+
+          const targetAngle =
+            player.vy < 0
+              ? Math.max(-0.46, player.vy / 820)
+              : Math.min(1.22, player.vy / 460);
+          player.angle += (targetAngle - player.angle) * Math.min(1, dt * 11);
+
+          player.flapBoost = Math.max(0, player.flapBoost - dt * 3.4);
+          player.wingPhase += dt * (11 + player.flapBoost * 19);
+          player.earAngle += (0 - player.earAngle) * Math.min(1, dt * 8.5);
+          player.tagSwing += (0 - player.tagSwing) * Math.min(1, dt * 9);
+
+          spawnTimer -= dt;
+          if (spawnTimer <= 0) {
+            spawnObstacle();
+            const newest = obstacles[obstacles.length - 1];
+            const spacingPx = (newest ? newest.w : 230) + diff.clearGapX;
+            spawnTimer = spacingPx / diff.speed;
+          }
+
+          for (let i = obstacles.length - 1; i >= 0; i--) {
+            const ob = obstacles[i];
+            ob.x -= diff.speed * dt;
+
+            if (!ob.passed && ob.x + ob.w * 0.5 < player.x) {
+              ob.passed = true;
+              score += 1;
+              scoreEl.textContent = score;
+              scoreEl.classList.remove("pop");
+              void scoreEl.offsetWidth;
+              scoreEl.classList.add("pop");
+              setTimeout(() => scoreEl.classList.remove("pop"), 150);
+
+              spawnPointBurst(player.x + 26, player.y - 10, dog);
+              sound.playPoint();
+
+              obstaclesInLevel += 1;
+              if (obstaclesInLevel >= OBSTACLES_PER_LEVEL) {
+                obstaclesInLevel = 0;
+                currentLevel += 1;
+                if (currentLevel <= 5 && currentLevel > highestUnlockedLevel) {
+                  highestUnlockedLevel = currentLevel;
+                  writeStorage(KEY_HIGHEST_LEVEL, highestUnlockedLevel);
+                }
+                showLevelBanner(currentLevel);
+                sound.playLevelUp();
+                spawnPointBurst(player.x + 12, player.y - 12, dog);
+                spawnPointBurst(player.x - 12, player.y + 8, { accent: "#ffe26a" });
+              }
+              syncLevelHUD();
+
+              if (score === 10 || score === 20 || score === 35 || score === 50) {
+                sound.playBark(dog);
+                showMilestoneToast(`${score}! ${dog.cheer}`);
+              }
+            }
+
+            if (ob.x + ob.w < -40) {
+              obstacles.splice(i, 1);
+            }
+          }
+
+          if (checkCollision()) {
+            triggerCollision();
+          }
+          return;
+        }
+
+        if (state === "dying") {
+          const floorY = viewH - groundH;
+          player.vy = Math.min(phys.maxFallSpeed * 1.15, player.vy + phys.gravity * 1.15 * dt);
+          player.y += player.vy * dt;
+          player.angle += (1.38 - player.angle) * Math.min(1, dt * 7);
+
+          if (player.y + player.radius >= floorY) {
+            player.y = floorY - player.radius;
+            showGameOver();
+          }
+        }
+      }
+
+      // ---------- Main Render ----------
+      function render() {
+        ctx.save();
+
+        if (shakeTime > 0) {
+          const power = shakeIntensity * (shakeTime / 0.28);
+          const sx = (Math.random() - 0.5) * 2 * power;
+          const sy = (Math.random() - 0.5) * 2 * power;
+          ctx.translate(sx, sy);
+        }
+
+        drawSkyAndSun();
+
+        const farWrap = Math.max(viewW + 300, 1440);
+        cloudsFar.forEach((c) => {
+          let cx = (c.x - cloudOffsetFar) % farWrap;
+          if (cx < -120) cx += farWrap;
+          drawCloud(cx, c.y, c.scale, 0.58);
+        });
+
+        const nearWrap = Math.max(viewW + 360, 1450);
+        cloudsNear.forEach((c) => {
+          let cx = (c.x - cloudOffsetNear) % nearWrap;
+          if (cx < -140) cx += nearWrap;
+          drawCloud(cx, c.y, c.scale, 0.88);
+        });
+
+        drawHills();
+        drawValleyLeaves();
+
+        for (let i = 0; i < obstacles.length; i++) {
+          drawObstacle(obstacles[i]);
+        }
+
+        drawGround();
+        drawFireflies();
+        drawParticles();
+
+        if (state !== "start") {
+          drawDogSprite(ctx, getDogById(selectedDogId), player.x, player.y, player.angle, animTime);
+        }
+
+        if (flashAlpha > 0) {
+          ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha})`;
+          ctx.fillRect(0, 0, viewW, viewH);
+        }
+
+        ctx.restore();
+      }
+
+      function loop(now) {
+        if (!lastFrameTime) lastFrameTime = now;
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+        lastFrameTime = now;
+
+        update(dt);
+        render();
+        renderPreviews();
+        rafId = requestAnimationFrame(loop);
+      }
+
+      // ---------- Listeners ----------
+      window.addEventListener("resize", resizeCanvas);
+
+      muteBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        sound.toggleMute();
+        syncMuteIcon();
+        if (!sound.muted) {
+          sound.playFlap(getDogById(selectedDogId));
+        }
+      });
+
+      playBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        startGame();
+      });
+
+      retryBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        sound.ensureContext();
+        startGame();
+      });
+
+      switchDogBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openCharacterSelect();
+      });
+
+      canvas.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        handleCanvasPointer(e);
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (
+          e.code === "Space" ||
+          e.code === "ArrowUp" ||
+          e.code === "KeyW" ||
+          (state !== "playing" && e.code === "Enter")
+        ) {
+          e.preventDefault();
+          if (e.repeat) return;
+          if (state === "start") {
+            startGame();
+          } else if (state === "playing") {
+            doFlap();
+          } else if (state === "gameover" && performance.now() - deathTimestamp > 450) {
+            startGame();
+          }
+        } else if (e.code === "KeyM") {
+          sound.toggleMute();
+          syncMuteIcon();
+        }
+      });
+
+      // ---------- Boot ----------
+      window.onload = () => {
+        initScenery();
+        buildRosterUI();
+        buildLevelPickerUI();
+        syncLevelHUD();
+        resizeCanvas();
+        if (rafId) cancelAnimationFrame(rafId);
+        lastFrameTime = performance.now();
+        rafId = requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
